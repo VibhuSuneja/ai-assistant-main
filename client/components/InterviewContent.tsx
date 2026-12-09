@@ -7,21 +7,32 @@ import { Card } from "@/components/ui/card";
 import { useAuth } from "@/hooks/useAuth";
 import axiosInstance from "@/lib/axios";
 import { useRouter, useSearchParams } from "next/navigation";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 interface Message {
   id: string;
   content: string;
   isUser: boolean;
   timestamp: Date;
 }
-interface InterviewSession {
-  id: string;
-  score?: number;
-  feedback?: string;
-  isComplete?: boolean;
+interface TurnRecord {
+  turnNumber: number;
+  topic: string;
+  difficulty: number;
+  score: number;
+  decision: "increase" | "maintain" | "decrease";
+  status: "answered" | "skipped" | "repeated";
+}
+interface FinalReport {
+  overallScore: number;
+  summary: string;
+  strengths: string[];
+  improvements: string[];
+  skippedCount: number;
+  repeatedCount: number;
+  turns: TurnRecord[];
 }
 
-const TOTAL_QUESTIONS = 3;
+const TOTAL_QUESTIONS = 5;
 
 const domainEmoji: Record<string, string> = {
   JavaScript: "🟨",
@@ -45,9 +56,12 @@ const InterviewContent = () => {
   const [interviewScore, setInterviewScore] = useState<number | null>(null);
   const [isInterviewComplete, setIsInterviewComplete] = useState(false);
   const [questionsAnswered, setQuestionsAnswered] = useState(0);
+  const [difficulty, setDifficulty] = useState(2);
+  const [finalReport, setFinalReport] = useState<FinalReport | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [sessionStartTime] = useState(Date.now());
+  const startedRef = useRef(false);
   useEffect(() => {
     if (!authLoading && !isLoggedIn) {
       router.push("/login");
@@ -55,7 +69,10 @@ const InterviewContent = () => {
   }, [isLoggedIn, authLoading, router]);
 
   useEffect(() => {
-    if (isLoggedIn) startInterview();
+    if (isLoggedIn && !startedRef.current) {
+      startedRef.current = true;
+      startInterview();
+    }
   }, [isLoggedIn]);
 
   useEffect(() => {
@@ -72,6 +89,8 @@ const InterviewContent = () => {
       if (data) {
         setSessionId(data.sessionId);
         setQuestionsAnswered(0);
+        setDifficulty(data.difficulty || 2);
+        setFinalReport(null);
         setMessages([
           {
             id: "1",
@@ -114,12 +133,18 @@ const InterviewContent = () => {
         { sessionId, answer: userMessage, domain, questionsAnswered },
       );
       if (data) {
-        const newCount = questionsAnswered + 1;
-        setQuestionsAnswered(newCount);
+        const isRepeated = data.status === "repeated";
+        const newCount = isRepeated ? questionsAnswered : questionsAnswered + 1;
+        if (!isRepeated) {
+          setQuestionsAnswered(newCount);
+        }
+        if (typeof data.difficulty === "number") {
+          setDifficulty(data.difficulty);
+        }
         setMessages((prev) => [
           ...prev,
           {
-            id: Date.now().toString(),
+            id: `${Date.now()}-fb`,
             content:
               data.feedback ||
               "Good answer! Your response demonstrates solid understanding",
@@ -128,14 +153,17 @@ const InterviewContent = () => {
           },
         ]);
         if (data.isComplete || newCount >= TOTAL_QUESTIONS) {
-          setInterviewScore(data.score || 75);
+          setInterviewScore(typeof data.score === "number" ? data.score : 0);
+          if (data.report) {
+            setFinalReport(data.report);
+          }
           setIsInterviewComplete(true);
-        } else if (data.nextQuestion) {
+        } else if (data.nextQuestion && !isRepeated) {
           setTimeout(() => {
             setMessages((prev) => [
               ...prev,
               {
-                id: (Date.now() + 2).toString(),
+                id: `${Date.now()}-nq`,
                 content: data.nextQuestion,
                 isUser: false,
                 timestamp: new Date(),
@@ -222,12 +250,28 @@ const InterviewContent = () => {
             )}
             <div className="flex items-center gap-2 flex-shrink-0">
               {!isInterviewComplete && (
-                <div className="hidden sm:flex items-center gap-1.5 bg-muted/50 border border-border/60 px-3 py-1.5 rounded-full">
-                  <span className="text-xs text-muted-foreground">⏱</span>
-                  <span className="text-sm font-mono font-semibold text-foreground tabular-nums">
-                    {formatTime(elapsedSeconds)}
-                  </span>
-                </div>
+                <>
+                  <div className="hidden sm:flex items-center gap-1.5 bg-primary/10 border border-primary/30 px-3 py-1.5 rounded-full">
+                    <span className="text-xs font-semibold text-primary">
+                      Difficulty {difficulty}/5
+                    </span>
+                  </div>
+                  <div className="hidden sm:flex items-center gap-1.5 bg-muted/50 border border-border/60 px-3 py-1.5 rounded-full">
+                    <span className="text-xs text-muted-foreground">⏱</span>
+                    <span className="text-sm font-mono font-semibold text-foreground tabular-nums">
+                      {formatTime(elapsedSeconds)}
+                    </span>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={isLoading || !sessionId}
+                    onClick={() => handleSendMessage("skip")}
+                    className="rounded-full text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    Skip
+                  </Button>
+                </>
               )}
               <Button
                 variant="outline"
@@ -315,40 +359,74 @@ const InterviewContent = () => {
                 ))}
               </div>
 
-              {/* Score breakdown */}
-              <Card className="p-6 border border-border/50">
-                <p className="text-sm font-semibold text-foreground mb-4">
-                  Performance Breakdown
-                </p>
-                {[
-                  {
-                    label: "Technical Accuracy",
-                    pct: Math.min(score + 5, 100),
-                  },
-                  {
-                    label: "Communication Clarity",
-                    pct: Math.max(score - 8, 0),
-                  },
-                  {
-                    label: "Problem-Solving Approach",
-                    pct: Math.min(score + 2, 100),
-                  },
-                ].map((bar, i) => (
-                  <div key={i} className="mb-3 last:mb-0">
-                    <div className="flex justify-between text-xs mb-1">
-                      <span className="text-muted-foreground">{bar.label}</span>
-                      <span className="font-semibold text-foreground">
-                        {bar.pct}%
-                      </span>
-                    </div>
-                    <div className="h-1.5 bg-border rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-gradient-to-r from-primary to-accent rounded-full transition-all duration-1000"
-                        style={{ width: `${bar.pct}%` }}
-                      />
-                    </div>
+              {/* Adaptive Progression Report */}
+              <Card className="p-6 border border-border/50 space-y-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-foreground">
+                    Adaptive Progression Report
+                  </p>
+                  {finalReport && (
+                    <span className="text-xs text-muted-foreground">
+                      Skipped: {finalReport.skippedCount} · Repeated:{" "}
+                      {finalReport.repeatedCount}
+                    </span>
+                  )}
+                </div>
+                {finalReport?.summary && (
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {finalReport.summary}
+                  </p>
+                )}
+                {finalReport?.turns && finalReport.turns.length > 0 && (
+                  <div className="space-y-2.5">
+                    {finalReport.turns.map((turn) => (
+                      <div key={turn.turnNumber} className="space-y-1">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-muted-foreground">
+                            Q{turn.turnNumber} · {turn.topic} (Diff{" "}
+                            {turn.difficulty}/5
+                            {turn.status === "skipped" ? " · Skipped" : ""})
+                          </span>
+                          <span className="font-semibold text-foreground">
+                            {turn.score}/10 ({turn.decision})
+                          </span>
+                        </div>
+                        <div className="h-1.5 bg-border rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-primary to-accent rounded-full transition-all duration-700"
+                            style={{ width: `${turn.score * 10}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
+                {finalReport &&
+                  (finalReport.strengths.length > 0 ||
+                    finalReport.improvements.length > 0) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border/40 text-xs">
+                      <div>
+                        <p className="font-semibold text-foreground mb-1">
+                          Strengths
+                        </p>
+                        <ul className="list-disc list-inside text-muted-foreground space-y-0.5">
+                          {finalReport.strengths.map((s, idx) => (
+                            <li key={idx}>{s}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div>
+                        <p className="font-semibold text-foreground mb-1">
+                          Areas to Improve
+                        </p>
+                        <ul className="list-disc list-inside text-muted-foreground space-y-0.5">
+                          {finalReport.improvements.map((imp, idx) => (
+                            <li key={idx}>{imp}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  )}
               </Card>
 
               {/* Actions */}
