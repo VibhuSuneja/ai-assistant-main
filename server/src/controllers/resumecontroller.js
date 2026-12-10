@@ -1,5 +1,6 @@
 const Groq = require("groq-sdk");
 const pdfjslib=require("pdfjs-dist/legacy/build/pdf.js");
+const ReadinessProfile = require("../models/ReadinessProfile.js");
 
 const groq = new Groq({
   apiKey: process.env.GROQ_API_KEY,
@@ -95,6 +96,25 @@ Rules:
         const validDomains=DOMAINS
         if(analysis && analysis.recommendedDomains){
             analysis.recommendedDomains=analysis.recommendedDomains.filter(d=> validDomains.includes(d.label));
+        }
+        if (analysis && req.userId) {
+            await ReadinessProfile.findOneAndUpdate(
+                { userId: req.userId },
+                {
+                    $set: {
+                        resumeSnapshot: {
+                            summary: analysis.summary || "",
+                            experienceLevel: analysis.experienceLevel || "",
+                            skillsDetected: Array.isArray(analysis.skillsDetected) ? analysis.skillsDetected : [],
+                            strengths: Array.isArray(analysis.strengths) ? analysis.strengths : [],
+                            recommendedDomains: Array.isArray(analysis.recommendedDomains) ? analysis.recommendedDomains : [],
+                            updatedAt: new Date(),
+                        },
+                        updatedAt: new Date(),
+                    },
+                },
+                { upsert: true, new: true }
+            );
         }
         res.json({ analysis });
     } catch (error) {

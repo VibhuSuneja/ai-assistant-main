@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import axiosInstance from "@/lib/axios";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { ReadinessPanel } from "@/components/ReadinessPanel";
 
 interface Interview {
   id: string;
@@ -444,7 +445,9 @@ const page = () => {
   const [ShowDomainSelector, setShowDomainSelector] = useState(false);
   const [hoveredDomain, setHoveredDomain] = useState<string | null>(null);
   const [filterDomain, setFilterDomain] = useState<String>("All");
-  const [activeTab, setActiveTab] = useState<"history" | "resume">("history");
+  const [activeTab, setActiveTab] = useState<"history" | "resume" | "readiness">("history");
+  const [selectedInterview, setSelectedInterview] = useState<any>(null);
+  const [reportLoading, setReportLoading] = useState(false);
 
   useEffect(() => {
     if (!authLoading && !isLoggedIn) {
@@ -610,12 +613,12 @@ const page = () => {
           </Card>
         )}
         <section>
-          <div className="flex items-center gap-1 mb-6 border-b border-border/50">
-            {(["history", "resume"] as const).map((tab) => (
+          <div className="flex items-center gap-1 mb-6 border-b border-border/50 overflow-x-auto">
+            {(["history", "resume", "readiness"] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-all ${
+                className={`px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-all whitespace-nowrap ${
                   activeTab === tab
                     ? "border-primary text-primary"
                     : "border-transparent text-muted-foreground hover:text-foreground"
@@ -623,7 +626,9 @@ const page = () => {
               >
                 {tab === "history"
                   ? "📋 Interview History"
-                  : "📄 Resume Analysis"}
+                  : tab === "resume"
+                    ? "📄 Resume Analysis"
+                    : "🎯 Placement Readiness"}
               </button>
             ))}
           </div>
@@ -754,9 +759,25 @@ const page = () => {
                             <Button
                               variant="outline"
                               size="sm"
+                              onClick={async () => {
+                                try {
+                                  setReportLoading(true);
+                                  const { data } = await axiosInstance.get(
+                                    `/api/interviews/${interview.id}`,
+                                  );
+                                  setSelectedInterview(data.interview);
+                                } catch (err) {
+                                  console.error(
+                                    "Failed to load interview details:",
+                                    err,
+                                  );
+                                } finally {
+                                  setReportLoading(false);
+                                }
+                              }}
                               className="rounded-full text-xs border-border/60 hidden sm:flex"
                             >
-                              Details
+                              {reportLoading ? "Loading..." : "Details"}
                             </Button>
                             <Button
                               size="sm"
@@ -779,8 +800,115 @@ const page = () => {
           {activeTab === "resume" && (
             <ResumePanel onDomainSelect={handleSelectDomain} />
           )}
+          {activeTab === "readiness" && <ReadinessPanel />}
         </section>
       </div>
+      {selectedInterview && (
+        <div
+          className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedInterview(null);
+          }}
+        >
+          <Card className="w-full max-w-2xl max-h-[85vh] overflow-y-auto p-6 border border-border shadow-2xl space-y-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <h2 className="text-xl font-black text-foreground">
+                  {selectedInterview.domain} — Adaptive Progression Report
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Score: {selectedInterview.score}% · Duration:{" "}
+                  {selectedInterview.duration} min
+                  {selectedInterview.finalReport &&
+                    ` · Skipped: ${selectedInterview.finalReport.skippedCount ?? 0} · Repeated: ${selectedInterview.finalReport.repeatedCount ?? 0}`}
+                </p>
+              </div>
+              <button
+                onClick={() => setSelectedInterview(null)}
+                className="w-8 h-8 rounded-full bg-muted hover:bg-muted/80 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors text-sm"
+              >
+                ✕
+              </button>
+            </div>
+
+            {(selectedInterview.finalReport?.summary ||
+              selectedInterview.feedback) && (
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                {selectedInterview.finalReport?.summary ||
+                  selectedInterview.feedback}
+              </p>
+            )}
+
+            {Array.isArray(selectedInterview.turns) &&
+              selectedInterview.turns.length > 0 && (
+                <div className="space-y-3">
+                  <p className="text-sm font-semibold text-foreground">
+                    Question-by-Question Progression
+                  </p>
+                  {selectedInterview.turns.map((turn: any) => (
+                    <div
+                      key={turn.turnNumber}
+                      className="p-3 rounded-lg bg-muted/40 border border-border/50 space-y-1.5"
+                    >
+                      <div className="flex justify-between text-xs">
+                        <span className="font-semibold text-foreground">
+                          Q{turn.turnNumber} · {turn.topic} (Diff{" "}
+                          {turn.difficulty}/5
+                          {turn.status === "skipped" ? " · Skipped" : ""})
+                        </span>
+                        <span className="font-semibold text-primary">
+                          {turn.score}/10 ({turn.decision})
+                        </span>
+                      </div>
+                      <div className="h-1.5 bg-border rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-primary to-accent rounded-full"
+                          style={{ width: `${turn.score * 10}%` }}
+                        />
+                      </div>
+                      {turn.feedback && (
+                        <p className="text-xs text-muted-foreground">
+                          {turn.feedback}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+            {selectedInterview.finalReport &&
+              (selectedInterview.finalReport.strengths?.length > 0 ||
+                selectedInterview.finalReport.improvements?.length > 0) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-border/40 text-xs">
+                  <div>
+                    <p className="font-semibold text-foreground mb-1">
+                      Strengths
+                    </p>
+                    <ul className="list-disc list-inside text-muted-foreground space-y-0.5">
+                      {selectedInterview.finalReport.strengths?.map(
+                        (s: string, idx: number) => (
+                          <li key={idx}>{s}</li>
+                        ),
+                      )}
+                    </ul>
+                  </div>
+                  <div>
+                    <p className="font-semibold text-foreground mb-1">
+                      Areas to Improve
+                    </p>
+                    <ul className="list-disc list-inside text-muted-foreground space-y-0.5">
+                      {selectedInterview.finalReport.improvements?.map(
+                        (imp: string, idx: number) => (
+                          <li key={idx}>{imp}</li>
+                        ),
+                      )}
+                    </ul>
+                  </div>
+                </div>
+              )}
+          </Card>
+        </div>
+      )}
       {ShowDomainSelector && (
         <div
           className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
