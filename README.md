@@ -5,6 +5,7 @@ A full-stack AI-powered technical interview, resume analysis, and placement read
 ---
 
 ## Table of Contents
+
 - [Features](#-features)
 - [Architecture & Project Structure](#-architecture--project-structure)
 - [Engine Mechanics & Scoring Rules](#-engine-mechanics--scoring-rules)
@@ -18,7 +19,9 @@ A full-stack AI-powered technical interview, resume analysis, and placement read
 ## Features
 
 ### 1. Adaptive Interview Engine
+
 Simulates real technical interviews by dynamically adjusting question difficulty based on candidate responses rather than using a static question bank:
+
 - **Dynamic Difficulty (`1–5`)**: Starts at Difficulty `2/5` and evaluates every answer in structured JSON mode to `increase`, `maintain`, or `decrease` difficulty across `5` turns.
 - **Context & Follow-Up Generation**: Tracks per-turn topics, scores, feedback, and `nextFocus` in MongoDB (`Interview.turns`) to ask relevant follow-ups or pivot to foundational concepts.
 - **Edge-Case Handling**:
@@ -29,7 +32,9 @@ Simulates real technical interviews by dynamically adjusting question difficulty
 - **Adaptive Progression Report**: Generates a summary, strengths, areas to improve, and per-turn progression bars—shown after completing an interview and accessible anytime via the **Details** modal on the Dashboard.
 
 ### 2. AI Placement Readiness Engine
+
 Evaluates overall job/internship readiness by combining resume insights, interview performance, and skill self-assessments:
+
 - **Multi-Source Score (`0–100`)**: Aggregates **Interview Performance**, **Resume Analysis**, and **Skill Self-Assessment** using configurable weights.
 - **Configurable Classification**: Categorizes candidates into **Placement Ready**, **High Potential Candidate**, or **Needs Improvement**.
 - **Gap Analysis**: Identifies weak technical areas, communication gaps, and missing industry skills.
@@ -37,6 +42,7 @@ Evaluates overall job/internship readiness by combining resume insights, intervi
 - **Historical Tracking**: Appends timestamped `ReadinessSnapshot` records on each evaluation so candidates can track how their readiness evolves as they complete more interviews.
 
 ### 3. Resume Analyzer
+
 - Accepts PDF, TXT, DOC, or DOCX uploads (up to `5 MB` via Multer).
 - Extracts text from PDFs using `pdfjs-dist`, analyzes skills, experience level (`Junior` / `Mid` / `Senior`), strengths, and recommended interview domains, and syncs the snapshot into `ReadinessProfile`.
 
@@ -95,6 +101,7 @@ ai-assistant-main/
 ## Engine Mechanics & Scoring Rules
 
 ### Adaptive Interview Difficulty Levels
+
 | Level | Focus |
 | :--- | :--- |
 | `1` | Foundational (basic definitions and core concepts) |
@@ -108,6 +115,7 @@ ai-assistant-main/
 - **Score `< 5` or `skipped`**: `decrease` (`max(1, current - 1)`)
 
 ### Placement Readiness Configuration (`server/src/services/readinessEngine.js`)
+
 - **Default Component Weights** *(dynamically normalized if a source like resume or skills is not yet provided)*:
   - **Interviews**: `50%` (weighted by average score and recent adaptive difficulty progression)
   - **Resume**: `25%` (based on detected skills, strengths, and experience level)
@@ -142,12 +150,15 @@ All routes except `/api/auth/register` and `/api/auth/login` require `Authorizat
 ## Prerequisites & Environment Variables
 
 ### Prerequisites
+
 - **Node.js** `v22+` and **npm**
 - **MongoDB** running locally (`mongodb://127.0.0.1:27017`) or a MongoDB Atlas connection string
 - **Groq API Key** from [console.groq.com](https://console.groq.com/keys)
 
 ### Environment Files
+
 Create `server/.env`:
+
 ```env
 PORT=5000
 MONGO_URI=mongodb://127.0.0.1:27017/ai-interview
@@ -156,6 +167,7 @@ GROQ_API_KEY=your_groq_api_key
 ```
 
 Create `client/.env.local`:
+
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:5000
 ```
