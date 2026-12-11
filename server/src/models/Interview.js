@@ -29,6 +29,7 @@ const TurnSchema = new mongoose.Schema({
 const InterviewSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
   domain: { type: String, required: true },
+  company: { type: String, default: "General" },
   score: { type: Number, default: 0 },
   duration: { type: Number, default: 0 }, // minutes
   questionsAnswered: { type: Number, default: 0 },
@@ -44,6 +45,10 @@ const InterviewSchema = new mongoose.Schema({
     improvements: { type: [String], default: [] },
     skippedCount: { type: Number, default: 0 },
     repeatedCount: { type: Number, default: 0 },
+    companyName: { type: String, default: "General" },
+    passingBar: { type: Number, default: 70 },
+    meetsCompanyStandard: { type: Boolean, default: false },
+    companyFeedback: { type: String, default: "" },
   },
   isComplete: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
