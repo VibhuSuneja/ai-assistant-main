@@ -29,6 +29,10 @@ interface FinalReport {
   improvements: string[];
   skippedCount: number;
   repeatedCount: number;
+  companyName?: string;
+  passingBar?: number;
+  meetsCompanyStandard?: boolean;
+  companyFeedback?: string;
   turns: TurnRecord[];
 }
 
@@ -50,6 +54,7 @@ const InterviewContent = () => {
   const { isLoggedIn, isLoading: authLoading } = useAuth();
   const searchParams = useSearchParams();
   const domain = searchParams.get("domain") || "General";
+  const company = searchParams.get("company") || "General";
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [sessionId, setSessionId] = useState<string>("");
@@ -85,6 +90,7 @@ const InterviewContent = () => {
       setIsLoading(true);
       const { data } = await axiosInstance.post("/api/interviews/start", {
         domain,
+        company,
       });
       if (data) {
         setSessionId(data.sessionId);
@@ -251,6 +257,13 @@ const InterviewContent = () => {
             <div className="flex items-center gap-2 flex-shrink-0">
               {!isInterviewComplete && (
                 <>
+                  {company && company !== "General" && (
+                    <div className="hidden md:flex items-center gap-1.5 bg-accent/15 border border-accent/30 px-3 py-1.5 rounded-full">
+                      <span className="text-xs font-semibold text-foreground">
+                        🏢 {company}
+                      </span>
+                    </div>
+                  )}
                   <div className="hidden sm:flex items-center gap-1.5 bg-primary/10 border border-primary/30 px-3 py-1.5 rounded-full">
                     <span className="text-xs font-semibold text-primary">
                       Difficulty {difficulty}/5
@@ -376,6 +389,27 @@ const InterviewContent = () => {
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     {finalReport.summary}
                   </p>
+                )}
+                {finalReport?.companyName && (
+                  <div
+                    className={`p-3 rounded-lg border text-xs ${
+                      finalReport.meetsCompanyStandard
+                        ? "bg-green-500/10 border-green-500/30 text-green-700 dark:text-green-400"
+                        : "bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-400"
+                    }`}
+                  >
+                    <p className="font-semibold">
+                      {finalReport.meetsCompanyStandard
+                        ? `Meets ${finalReport.companyName} Standard`
+                        : `Below ${finalReport.companyName} Standard`}{" "}
+                      (Bar: {finalReport.passingBar}%)
+                    </p>
+                    {finalReport.companyFeedback && (
+                      <p className="mt-1 opacity-90">
+                        {finalReport.companyFeedback}
+                      </p>
+                    )}
+                  </div>
                 )}
                 {finalReport?.turns && finalReport.turns.length > 0 && (
                   <div className="space-y-2.5">

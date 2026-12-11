@@ -27,7 +27,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`font-sans antialiased`}>
-      <body>
+      <body suppressHydrationWarning>
         <AuthProvider>
           <Navbar />
           {children}

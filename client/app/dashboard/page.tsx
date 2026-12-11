@@ -448,6 +448,7 @@ const page = () => {
   const [activeTab, setActiveTab] = useState<"history" | "resume" | "readiness">("history");
   const [selectedInterview, setSelectedInterview] = useState<any>(null);
   const [reportLoading, setReportLoading] = useState(false);
+  const [selectedCompany, setSelectedCompany] = useState<string>("General");
 
   useEffect(() => {
     if (!authLoading && !isLoggedIn) {
@@ -469,8 +470,11 @@ const page = () => {
       setDataLoading(false);
     }
   };
-  const handleSelectDomain = (domain: string) => {
-    router.push(`/interview?domain=${encodeURIComponent(domain)}`);
+  const handleSelectDomain = (domain: string, companyOverride?: string) => {
+    const company = companyOverride || selectedCompany;
+    router.push(
+      `/interview?domain=${encodeURIComponent(domain)}&company=${encodeURIComponent(company)}`,
+    );
   };
   if (authLoading) {
     return (
@@ -839,6 +843,28 @@ const page = () => {
               </p>
             )}
 
+            {selectedInterview.finalReport?.companyName && (
+              <div
+                className={`p-3 rounded-lg border text-xs ${
+                  selectedInterview.finalReport.meetsCompanyStandard
+                    ? "bg-green-500/10 border-green-500/30 text-green-700 dark:text-green-400"
+                    : "bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-400"
+                }`}
+              >
+                <p className="font-semibold">
+                  {selectedInterview.finalReport.meetsCompanyStandard
+                    ? `Meets ${selectedInterview.finalReport.companyName} Standard`
+                    : `Below ${selectedInterview.finalReport.companyName} Standard`}{" "}
+                  (Bar: {selectedInterview.finalReport.passingBar}%)
+                </p>
+                {selectedInterview.finalReport.companyFeedback && (
+                  <p className="mt-1 opacity-90">
+                    {selectedInterview.finalReport.companyFeedback}
+                  </p>
+                )}
+              </div>
+            )}
+
             {Array.isArray(selectedInterview.turns) &&
               selectedInterview.turns.length > 0 && (
                 <div className="space-y-3">
@@ -932,6 +958,36 @@ const page = () => {
               >
                 ✕
               </button>
+            </div>
+
+            <div className="mb-4">
+              <p className="text-xs font-semibold text-foreground mb-2">
+                AI Recruiter Company Simulator
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  "General",
+                  "Google",
+                  "Amazon",
+                  "Microsoft",
+                  "TCS",
+                  "Infosys",
+                  "Startup",
+                ].map((comp) => (
+                  <button
+                    key={comp}
+                    type="button"
+                    onClick={() => setSelectedCompany(comp)}
+                    className={`text-xs px-3 py-1 rounded-full border font-medium transition-all ${
+                      selectedCompany === comp
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                    }`}
+                  >
+                    {comp}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-5">
