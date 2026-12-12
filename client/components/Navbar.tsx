@@ -37,6 +37,7 @@ export function Navbar() {
     ? [
         { href: "/dashboard", label: "Dashboard", icon: "⚡" },
         { href: "/practice", label: "Practice", icon: "🎯" },
+        { href: "/arena", label: "Arena", icon: "🏆" },
         { href: "/history", label: "My Sessions", icon: "📊" },
       ]
     : [
