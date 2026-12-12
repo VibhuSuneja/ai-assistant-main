@@ -4,7 +4,6 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import axios from "axios";
 import { useAuth } from "@/hooks/useAuth";
-import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -283,7 +282,6 @@ export default function ArenaPage() {
   if (authLoading || (!isLoggedIn && loading)) {
     return (
       <div className="min-h-screen bg-background">
-        <Navbar />
         <div className="max-w-7xl mx-auto px-4 py-12 text-center text-muted-foreground">
           Loading Peer Challenge Arena...
         </div>
@@ -295,7 +293,6 @@ export default function ArenaPage() {
   if (selectedChallenge) {
     return (
       <div className="min-h-screen bg-background">
-        <Navbar />
         <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Button
@@ -430,7 +427,6 @@ export default function ArenaPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <Navbar />
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         {/* Header & Quick Standing */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
