@@ -1,35 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useEffect, useState } from "react";
 
 export function Navbar() {
-  const router = useRouter();
   const pathname = usePathname();
-
-  // ✅ Single source of truth — no more getToken() / removeToken()
   const { isLoggedIn, user, logout } = useAuth();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [openForPath, setOpenForPath] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
 
-  // Scroll detection
+  const mobileOpen = openForPath === pathname;
+
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Close mobile menu on route change
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
-
   const isActive = (path: string) => pathname === path;
 
-  // User's first initial for avatar
   const initial = user?.name?.charAt(0).toUpperCase() ?? "U";
   const firstName = user?.name?.split(" ")[0] ?? "there";
 
@@ -39,6 +31,7 @@ export function Navbar() {
         { href: "/practice", label: "Practice", icon: "🎯" },
         { href: "/arena", label: "Arena", icon: "🏆" },
         { href: "/history", label: "My Sessions", icon: "📊" },
+        { href: "/security", label: "Security", icon: "🛡️" },
       ]
     : [
         { href: "/#features", label: "Features", icon: "✨" },
@@ -55,7 +48,7 @@ export function Navbar() {
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
+        <div className="flex justify-between items-center h-16 gap-2">
           {/* ── Logo ── */}
           <Link
             href="/"
@@ -80,11 +73,12 @@ export function Navbar() {
           </Link>
 
           {/* ── Desktop Nav Links ── */}
-          <div className="hidden md:flex items-center gap-1">
+          <div className="hidden lg:flex items-center gap-1 min-w-0">
             {navLinks.map((link) => (
               <Link key={link.href} href={link.href}>
                 <button
-                  className={`relative px-4 py-2 text-sm font-medium rounded-full transition-all duration-200 ${
+                  type="button"
+                  className={`relative px-4 py-2 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap ${
                     isActive(link.href)
                       ? "text-primary bg-primary/10"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
@@ -103,26 +97,29 @@ export function Navbar() {
           </div>
 
           {/* ── Desktop Auth Controls ── */}
-          <div className="hidden md:flex items-center gap-2">
+          <div className="hidden lg:flex items-center gap-2 flex-shrink-0">
             {isLoggedIn ? (
               <>
-                {/* User pill — now shows real name initial + first name */}
-                <div className="flex items-center gap-2 bg-muted/50 border border-border/60 rounded-full pl-1.5 pr-3 py-1">
+                <Link
+                  href="/security"
+                  className="flex items-center gap-2 bg-muted/50 border border-border/60 hover:border-primary/40 rounded-full pl-1.5 pr-3 py-1 transition-colors"
+                  title="Security Center"
+                >
                   <div className="w-6 h-6 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center flex-shrink-0">
                     <span className="text-white text-[10px] font-black">
                       {initial}
                     </span>
                   </div>
-                  <span className="text-sm text-muted-foreground font-medium">
+                  <span className="text-sm text-muted-foreground font-medium whitespace-nowrap">
                     Hi,{" "}
                     <span className="text-foreground font-semibold">
                       {firstName}
                     </span>
                   </span>
-                </div>
+                </Link>
 
                 <Button
-                  onClick={logout}
+                  onClick={() => void logout()}
                   variant="outline"
                   size="sm"
                   className="rounded-full border-border/60 hover:border-destructive/50 hover:text-destructive hover:bg-destructive/5 transition-colors"
@@ -159,9 +156,13 @@ export function Navbar() {
 
           {/* ── Mobile Hamburger ── */}
           <button
-            onClick={() => setMobileOpen((v) => !v)}
-            className="md:hidden relative w-9 h-9 flex flex-col items-center justify-center gap-1.5 rounded-xl hover:bg-muted/50 transition-colors"
+            type="button"
+            onClick={() =>
+              setOpenForPath((prev) => (prev === pathname ? null : pathname))
+            }
+            className="lg:hidden relative w-10 h-10 flex flex-col items-center justify-center gap-1.5 rounded-xl hover:bg-muted/50 transition-colors flex-shrink-0"
             aria-label="Toggle menu"
+            aria-expanded={mobileOpen}
           >
             <span
               className={`block h-0.5 w-5 bg-foreground rounded-full transition-all duration-300 origin-center ${mobileOpen ? "rotate-45 translate-y-2" : ""}`}
@@ -178,14 +179,17 @@ export function Navbar() {
 
       {/* ── Mobile Menu Panel ── */}
       <div
-        className={`md:hidden overflow-hidden transition-all duration-300 ease-in-out ${
-          mobileOpen ? "max-h-screen opacity-100" : "max-h-0 opacity-0"
+        className={`lg:hidden overflow-hidden transition-all duration-300 ease-in-out ${
+          mobileOpen ? "max-h-screen opacity-100" : "max-h-0 opacity-0 pointer-events-none"
         }`}
       >
         <div className="bg-background/95 backdrop-blur-xl border-t border-border/50 px-4 py-4 space-y-1">
-          {/* Nav links */}
           {navLinks.map((link) => (
-            <Link key={link.href} href={link.href}>
+            <Link
+              key={link.href}
+              href={link.href}
+              onClick={() => setOpenForPath(null)}
+            >
               <div
                 className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-colors ${
                   isActive(link.href)
@@ -204,10 +208,8 @@ export function Navbar() {
 
           <div className="h-px bg-border/50 my-3" />
 
-          {/* Mobile auth actions */}
           {isLoggedIn ? (
             <div className="space-y-2">
-              {/* User info row — real name + email from context */}
               <div className="flex items-center gap-3 px-4 py-2">
                 <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center flex-shrink-0">
                   <span className="text-white text-sm font-black">
@@ -224,40 +226,34 @@ export function Navbar() {
                 </div>
               </div>
 
-              {/* Quick action links */}
-              <div className="grid grid-cols-2 gap-2 px-1">
-                {[
-                  { href: "/dashboard", label: "Dashboard", icon: "⚡" },
-                  { href: "/history", label: "History", icon: "📊" },
-                ].map((item) => (
-                  <Link key={item.href} href={item.href}>
-                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-muted/40 hover:bg-muted/70 transition-colors">
-                      <span className="text-sm">{item.icon}</span>
-                      <span className="text-xs font-medium text-foreground">
-                        {item.label}
-                      </span>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-
               <Button
-                onClick={logout}
+                onClick={() => {
+                  setOpenForPath(null);
+                  void logout();
+                }}
                 variant="outline"
-                className="w-full rounded-xl border-border/60 hover:border-destructive/50 hover:text-destructive hover:bg-destructive/5"
+                className="w-full h-11 rounded-xl border-border/60 hover:border-destructive/50 hover:text-destructive hover:bg-destructive/5"
               >
                 Logout
               </Button>
             </div>
           ) : (
             <div className="space-y-2 pt-1">
-              <Link href="/login" className="block">
-                <Button variant="outline" className="w-full rounded-xl">
+              <Link
+                href="/login"
+                className="block"
+                onClick={() => setOpenForPath(null)}
+              >
+                <Button variant="outline" className="w-full h-11 rounded-xl">
                   Login
                 </Button>
               </Link>
-              <Link href="/register" className="block">
-                <Button className="w-full rounded-xl bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white font-semibold">
+              <Link
+                href="/register"
+                className="block"
+                onClick={() => setOpenForPath(null)}
+              >
+                <Button className="w-full h-11 rounded-xl bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white font-semibold">
                   Get Started Free →
                 </Button>
               </Link>

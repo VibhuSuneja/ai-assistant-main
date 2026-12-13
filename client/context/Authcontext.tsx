@@ -3,7 +3,6 @@
 import {
   createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useState,
@@ -20,14 +19,25 @@ import {
 } from "@/lib/auth";
 
 // ── Types ─────────────────────────────────────────────────
+export interface RegisterResult {
+  requiresVerification: boolean;
+  email: string;
+  message: string;
+}
+
 interface AuthContextValue {
   user: StoredUser | null;
   token: string | null;
   isLoading: boolean;
   isLoggedIn: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<void>;
-  logout: () => void;
+  register: (
+    name: string,
+    email: string,
+    password: string
+  ) => Promise<RegisterResult>;
+  logout: () => Promise<void>;
+  clearLocalSession: (redirectTo?: string) => void;
   refreshUser: () => Promise<void>;
 }
 
@@ -40,19 +50,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const [user, setUser] = useState<StoredUser | null>(null);
   const [token, setTokenState] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true); // true on first load
+  const [isLoading, setIsLoading] = useState(true);
 
-  // Hydrate from localStorage on mount
+  // Hydrate from localStorage asynchronously on client mount
   useEffect(() => {
-    const storedToken = getToken();
-    const storedUser = getStoredUser();
-
-    if (storedToken && storedUser) {
-      setTokenState(storedToken);
-      setUser(storedUser);
-    }
-
-    setIsLoading(false);
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      const storedToken = getToken();
+      const storedUser = getStoredUser();
+      if (storedToken && storedUser) {
+        setTokenState(storedToken);
+        setUser(storedUser);
+      }
+      setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // ── Login ───────────────────────────────────────────────
@@ -75,12 +90,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsLoading(false);
       }
     },
-    [router],
+    [router]
   );
 
   // ── Register ────────────────────────────────────────────
   const register = useCallback(
-    async (name: string, email: string, password: string) => {
+    async (
+      name: string,
+      email: string,
+      password: string
+    ): Promise<RegisterResult> => {
       setIsLoading(true);
       try {
         const { data } = await axiosInstance.post("/api/auth/register", {
@@ -89,38 +108,71 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           password,
         });
 
-        setToken(data.token);
-        setStoredUser(data.user);
-        setTokenState(data.token);
-        setUser(data.user);
+        const requiresVerification = data.requiresVerification !== false;
+        if (!requiresVerification && data.token && data.user) {
+          setToken(data.token);
+          setStoredUser(data.user);
+          setTokenState(data.token);
+          setUser(data.user);
+          router.push("/dashboard");
+        } else {
+          router.push(`/verify-email?email=${encodeURIComponent(email)}`);
+        }
 
-        router.push("/dashboard");
+        return {
+          requiresVerification,
+          email: data.user?.email || email,
+          message:
+            data.message ||
+            "Registration successful. Please verify your email address.",
+        };
       } finally {
         setIsLoading(false);
       }
     },
-    [router],
+    [router]
+  );
+
+  // ── Clear local session without API call ────────────────
+  const clearLocalSession = useCallback(
+    (redirectTo = "/login") => {
+      clearAuth();
+      setTokenState(null);
+      setUser(null);
+      router.push(redirectTo);
+    },
+    [router]
   );
 
   // ── Logout ──────────────────────────────────────────────
-  const logout = useCallback(() => {
-    clearAuth();
-    setTokenState(null);
-    setUser(null);
-    router.push("/");
+  const logout = useCallback(async () => {
+    try {
+      await axiosInstance.post("/api/auth/logout");
+    } catch {
+      // Ignore network/401 errors during logout cleanup
+    } finally {
+      clearAuth();
+      setTokenState(null);
+      setUser(null);
+      router.push("/");
+    }
   }, [router]);
 
   // ── Refresh user from API ───────────────────────────────
   const refreshUser = useCallback(async () => {
     try {
       const { data } = await axiosInstance.get("/api/auth/me");
-      setStoredUser(data.user);
-      setUser(data.user);
+      if (data?.user) {
+        setStoredUser(data.user);
+        setUser(data.user);
+      }
     } catch {
-      // token invalid — log out
-      logout();
+      clearAuth();
+      setTokenState(null);
+      setUser(null);
+      router.push("/login");
     }
-  }, [logout]);
+  }, [router]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -131,9 +183,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       register,
       logout,
+      clearLocalSession,
       refreshUser,
     }),
-    [user, token, isLoading, login, register, logout, refreshUser],
+    [
+      user,
+      token,
+      isLoading,
+      login,
+      register,
+      logout,
+      clearLocalSession,
+      refreshUser,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

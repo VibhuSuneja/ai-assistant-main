@@ -1,40 +1,24 @@
-const express = require("express");
-const mongoose = require("mongoose");
-const cors = require("cors");
-const connectDB = require("./config/db.js");
 require("dotenv").config();
-const authRoutes = require("./routes/auth.js");
-const interviewRoutes = require("./routes/interview.js");
-const resumeRoutes = require("./routes/resume.js");
-const readinessRoutes = require("./routes/readiness.js");
-const arenaRoutes = require("./routes/arena.js");
+const connectDB = require("./config/db.js");
+const { createApp } = require("./app.js");
 
+const jwtSecret =
+  typeof process.env.JWT_SECRET === "string"
+    ? process.env.JWT_SECRET.trim()
+    : "";
+
+if (!jwtSecret) {
+  console.error(
+    "Fatal startup error: JWT_SECRET environment variable must be set."
+  );
+  process.exit(1);
+}
 
 connectDB();
-const app = express();
-app.use(
-  cors({
-    origin: "*",
-  }),
-);
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use("/api/auth", authRoutes);
-app.use("/api/interviews", interviewRoutes);
-app.use("/api/resume", resumeRoutes);
-app.use("/api/readiness", readinessRoutes);
-app.use("/api/arena", arenaRoutes);
+
+const app = createApp();
 const PORT = process.env.PORT || 5000;
 
-app.get("/", (req, res) => {
-  res.send("Backend is running!");
+app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
 });
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(err.status || 500).json({
-    message: err.message || "Internal server error",
-  });
-});
-app.listen(PORT, () =>
-  console.log(`🚀 Server running on http://localhost:${PORT}`),
-);
