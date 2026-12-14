@@ -211,6 +211,34 @@ export default function RegisterPage() {
               Sign in
             </Link>
           </div>
+
+          <div className="mt-6 rounded-lg border border-border/70 bg-muted/40 p-3.5 text-xs text-muted-foreground space-y-2">
+            <p className="font-semibold text-foreground">
+              Demo Credentials (for testing on Sign In)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="rounded bg-background/70 p-2 border border-border/50">
+                <p className="font-medium text-foreground">Student</p>
+                <p className="font-mono break-all">student1@demo.com</p>
+                <p className="font-mono break-all">student2@demo.com</p>
+              </div>
+              <div className="rounded bg-background/70 p-2 border border-border/50">
+                <p className="font-medium text-foreground">Mentor</p>
+                <p className="font-mono break-all">mentor1@demo.com</p>
+                <p className="font-mono break-all">mentor2@demo.com</p>
+              </div>
+            </div>
+            <p>
+              Password for all demo accounts:{" "}
+              <code className="rounded bg-background px-1.5 py-0.5 font-mono text-foreground border border-border/50">
+                DemoPassword123!
+              </code>
+            </p>
+            <p className="text-[11px]">
+              Note: Public sign-up creates Student accounts only. Mentor and
+              Administrator roles are assigned by an Administrator.
+            </p>
+          </div>
         </Card>
 
         <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground mt-6">

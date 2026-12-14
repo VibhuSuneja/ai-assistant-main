@@ -318,6 +318,52 @@ export default function LoginPage() {
               Create one
             </Link>
           </div>
+
+          <div className="mt-6 rounded-lg border border-border/70 bg-muted/40 p-3.5 text-xs text-muted-foreground space-y-2.5">
+            <p className="font-semibold text-foreground">
+              Demo Credentials (click to autofill)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-auto py-2 px-3 flex flex-col items-start text-left"
+                onClick={() =>
+                  setFormData({
+                    email: "student1@demo.com",
+                    password: "DemoPassword123!",
+                  })
+                }
+              >
+                <span className="font-semibold text-foreground">
+                  Fill Student
+                </span>
+                <span className="font-mono text-[11px] text-muted-foreground break-all">
+                  student1@demo.com
+                </span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-auto py-2 px-3 flex flex-col items-start text-left"
+                onClick={() =>
+                  setFormData({
+                    email: "mentor1@demo.com",
+                    password: "DemoPassword123!",
+                  })
+                }
+              >
+                <span className="font-semibold text-foreground">
+                  Fill Mentor
+                </span>
+                <span className="font-mono text-[11px] text-muted-foreground break-all">
+                  mentor1@demo.com
+                </span>
+              </Button>
+            </div>
+          </div>
         </Card>
 
         <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground mt-6">
