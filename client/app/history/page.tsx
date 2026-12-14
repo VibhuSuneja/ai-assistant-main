@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/hooks/useAuth";
 import axiosInstance from "@/lib/axios";
+import { ProtectedRoute } from "@/components/rbac/ProtectedRoute";
+import { PermissionGate } from "@/components/rbac/PermissionGate";
+import { PERMISSIONS } from "@/lib/rbac";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
@@ -16,38 +18,61 @@ interface InterviewItem {
   date: string;
 }
 
-export default function HistoryPage() {
+interface InterviewTurnDetail {
+  turnNumber: number;
+  topic: string;
+  difficulty: number;
+  status?: string;
+  score: number;
+  decision: string;
+  feedback?: string;
+}
+
+interface InterviewDetail {
+  domain: string;
+  score: number;
+  duration: number;
+  finalReport?: {
+    skippedCount?: number;
+    repeatedCount?: number;
+    companyName?: string;
+    meetsCompanyStandard?: boolean;
+    passingBar?: number;
+    companyFeedback?: string;
+  };
+  turns?: InterviewTurnDetail[];
+}
+
+function HistoryContent() {
   const router = useRouter();
-  const { isLoggedIn, isLoading } = useAuth();
   const [interviews, setInterviews] = useState<InterviewItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterDomain, setFilterDomain] = useState("All");
-  const [selectedInterview, setSelectedInterview] = useState<any>(null);
+  const [selectedInterview, setSelectedInterview] =
+    useState<InterviewDetail | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
 
   useEffect(() => {
-    if (!isLoading && !isLoggedIn) {
-      router.push("/login");
-    }
-  }, [isLoggedIn, isLoading, router]);
-
-  useEffect(() => {
-    if (!isLoggedIn) return;
+    let active = true;
     const load = async () => {
       try {
-        setLoading(true);
-        const { data } = await axiosInstance.get("/api/interviews");
-        setInterviews(data.interviews || []);
+        const { data } = await axiosInstance.get<{
+          interviews?: InterviewItem[];
+        }>("/api/interviews");
+        if (active) {
+          setInterviews(data.interviews || []);
+        }
       } catch (err) {
         console.error("Failed to fetch interview history:", err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
-    load();
-  }, [isLoggedIn]);
-
-  if (isLoading || !isLoggedIn) return null;
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const uniqueDomains = [
     "All",
@@ -61,7 +86,9 @@ export default function HistoryPage() {
   const openDetails = async (id: string) => {
     try {
       setDetailsLoading(true);
-      const { data } = await axiosInstance.get(`/api/interviews/${id}`);
+      const { data } = await axiosInstance.get<{ interview: InterviewDetail }>(
+        `/api/interviews/${id}`
+      );
       setSelectedInterview(data.interview);
     } catch (err) {
       console.error("Failed to load interview details:", err);
@@ -83,12 +110,14 @@ export default function HistoryPage() {
               company verdicts.
             </p>
           </div>
-          <Button
-            onClick={() => router.push("/practice")}
-            className="rounded-full bg-gradient-to-r from-primary to-accent text-white text-xs px-5 self-start sm:self-auto"
-          >
-            ⚡ New Interview
-          </Button>
+          <PermissionGate permission={PERMISSIONS.INTERVIEWS_WRITE}>
+            <Button
+              onClick={() => router.push("/practice")}
+              className="rounded-full bg-gradient-to-r from-primary to-accent text-white text-xs px-5 self-start sm:self-auto"
+            >
+              ⚡ New Interview
+            </Button>
+          </PermissionGate>
         </div>
 
         {uniqueDomains.length > 1 && (
@@ -123,12 +152,14 @@ export default function HistoryPage() {
               Start a practice interview to see your adaptive progression
               reports here.
             </p>
-            <Button
-              onClick={() => router.push("/practice")}
-              className="rounded-full bg-gradient-to-r from-primary to-accent text-white text-xs px-5"
-            >
-              Start Practice
-            </Button>
+            <PermissionGate permission={PERMISSIONS.INTERVIEWS_WRITE}>
+              <Button
+                onClick={() => router.push("/practice")}
+                className="rounded-full bg-gradient-to-r from-primary to-accent text-white text-xs px-5"
+              >
+                Start Practice
+              </Button>
+            </PermissionGate>
           </Card>
         ) : (
           <div className="space-y-3">
@@ -149,7 +180,10 @@ export default function HistoryPage() {
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Score: <span className="font-semibold text-foreground">{item.score}%</span>{" "}
+                    Score:{" "}
+                    <span className="font-semibold text-foreground">
+                      {item.score}%
+                    </span>{" "}
                     · ⏱ {item.duration} min ·{" "}
                     {new Date(item.date).toLocaleDateString()}
                   </p>
@@ -159,22 +193,24 @@ export default function HistoryPage() {
                     variant="outline"
                     size="sm"
                     disabled={detailsLoading}
-                    onClick={() => openDetails(item.id)}
+                    onClick={() => void openDetails(item.id)}
                     className="rounded-full text-xs border-border/60"
                   >
                     Details
                   </Button>
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      router.push(
-                        `/interview?domain=${encodeURIComponent(item.topic)}&company=${encodeURIComponent(item.company || "General")}`,
-                      )
-                    }
-                    className="rounded-full text-xs bg-gradient-to-r from-primary to-accent text-white"
-                  >
-                    Retake
-                  </Button>
+                  <PermissionGate permission={PERMISSIONS.INTERVIEWS_WRITE}>
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        router.push(
+                          `/interview?domain=${encodeURIComponent(item.topic)}&company=${encodeURIComponent(item.company || "General")}`
+                        )
+                      }
+                      className="rounded-full text-xs bg-gradient-to-r from-primary to-accent text-white"
+                    >
+                      Retake
+                    </Button>
+                  </PermissionGate>
                 </div>
               </Card>
             ))}
@@ -235,7 +271,7 @@ export default function HistoryPage() {
             {Array.isArray(selectedInterview.turns) &&
               selectedInterview.turns.length > 0 && (
                 <div className="space-y-2.5">
-                  {selectedInterview.turns.map((turn: any) => (
+                  {selectedInterview.turns.map((turn) => (
                     <div
                       key={turn.turnNumber}
                       className="p-3 rounded-lg bg-muted/40 border border-border/50 space-y-1.5"
@@ -269,5 +305,13 @@ export default function HistoryPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function HistoryPage() {
+  return (
+    <ProtectedRoute requiredPermissions={[PERMISSIONS.INTERVIEWS_READ]}>
+      <HistoryContent />
+    </ProtectedRoute>
   );
 }

@@ -12,13 +12,21 @@ const {
   getCompanyProfile,
   listCompanyProfiles,
 } = require("../services/companyProfiles.js");
+const { getPlatformSettings } = require("../models/SystemSetting.js");
 
 const groq = new Groq({
   apiKey: process.env.GROQ_API_KEY,
 });
 
 const MODEL = "openai/gpt-oss-20b";
-const MAX_QUESTIONS = 5;
+const DEFAULT_MAX_QUESTIONS = 5;
+
+function clampMaxQuestions(value) {
+  if (value === undefined || value === null) return DEFAULT_MAX_QUESTIONS;
+  const num = Number(value);
+  if (!Number.isFinite(num)) return DEFAULT_MAX_QUESTIONS;
+  return Math.min(20, Math.max(1, Math.trunc(num)));
+}
 
 const DIFFICULTY_LABELS = {
   1: "Foundational (basic definitions and core concepts)",
@@ -44,6 +52,8 @@ const startInterview = async (req, res) => {
     const cleanDomain = domain.trim();
     const companyProfile = getCompanyProfile(company);
     const initialDifficulty = companyProfile.startingDifficulty || 2;
+    const settings = await getPlatformSettings();
+    const maxQuestions = clampMaxQuestions(settings?.maxInterviewQuestions);
 
     const completion = await groq.chat.completions.create({
       model: MODEL,
@@ -72,6 +82,7 @@ Return ONLY the question, nothing else.`,
       userId: req.userId,
       domain: cleanDomain,
       company: companyProfile.id,
+      maxQuestions,
       currentDifficulty: initialDifficulty,
       askedQuestions: [firstQuestion],
       messages: [{ role: "ai", content: firstQuestion }],
@@ -83,6 +94,7 @@ Return ONLY the question, nothing else.`,
       difficulty: initialDifficulty,
       company: companyProfile.id,
       companyName: companyProfile.name,
+      maxQuestions,
     });
   } catch (err) {
     console.error("startInterview error:", err);
@@ -233,7 +245,8 @@ ${sanitizeForPrompt(answer)}`,
     }
 
     // 4️⃣ Complete Path: Generate Final Progression Report
-    if (turnNumber >= MAX_QUESTIONS) {
+    const maxQuestions = interview.maxQuestions || DEFAULT_MAX_QUESTIONS;
+    if (turnNumber >= maxQuestions) {
       const avgTen =
         interview.turns.reduce((sum, t) => sum + t.score, 0) /
         interview.turns.length;
@@ -382,7 +395,7 @@ const getInterviews = async (req, res) => {
       userId: req.userId,
       isComplete: true,
     })
-      .select("domain company score duration questionsAnswered createdAt")
+      .select("domain company score duration questionsAnswered maxQuestions createdAt")
       .sort({ createdAt: -1 });
 
     const mapped = interviews.map((i) => ({
@@ -391,6 +404,7 @@ const getInterviews = async (req, res) => {
       company: i.company || "General",
       score: i.score,
       duration: i.duration,
+      maxQuestions: i.maxQuestions || DEFAULT_MAX_QUESTIONS,
       date: i.createdAt,
     }));
 
@@ -414,7 +428,14 @@ const getInterview = async (req, res) => {
     });
     if (!interview)
       return res.status(404).json({ message: "Interview not found" });
-    res.json({ interview });
+    const interviewObj = interview.toObject();
+    if (!interviewObj.maxQuestions) {
+      interviewObj.maxQuestions = DEFAULT_MAX_QUESTIONS;
+    }
+    res.json({
+      interview: interviewObj,
+      maxQuestions: interviewObj.maxQuestions,
+    });
   } catch (err) {
     res.status(500).json({ message: "Server error", error: err.message });
   }

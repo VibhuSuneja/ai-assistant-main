@@ -1,6 +1,10 @@
 const express = require("express");
 const { protect } = require("../middleware/auth.js");
 const {
+  requirePermission,
+  enforceMaintenanceMode,
+} = require("../middleware/rbac.js");
+const {
   getActiveChallenges,
   getChallengeById,
   submitChallenge,
@@ -10,7 +14,7 @@ const {
 
 const router = express.Router();
 
-router.use(protect);
+router.use(protect, enforceMaintenanceMode, requirePermission("arena:participate"));
 
 router.get("/challenges", getActiveChallenges);
 router.get("/challenges/:id", getChallengeById);

@@ -20,6 +20,8 @@ const userSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, lowercase: true, trim: true, unique: true },
     password: { type: String, required: true, minlength: 6 },
+    role: { type: String, default: "student", lowercase: true, trim: true, index: true },
+    isActive: { type: Boolean, default: true, index: true },
     isEmailVerified: { type: Boolean, default: false },
     emailVerifiedAt: { type: Date, default: null },
     passwordHistory: { type: [passwordHistoryEntrySchema], default: [] },

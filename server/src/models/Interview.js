@@ -32,6 +32,7 @@ const InterviewSchema = new mongoose.Schema({
   company: { type: String, default: "General" },
   score: { type: Number, default: 0 },
   duration: { type: Number, default: 0 }, // minutes
+  maxQuestions: { type: Number, default: 5 },
   questionsAnswered: { type: Number, default: 0 },
   currentDifficulty: { type: Number, min: 1, max: 5, default: 2 },
   askedQuestions: { type: [String], default: [] },

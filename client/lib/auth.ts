@@ -6,6 +6,10 @@ export interface StoredUser {
   _id?: string;
   name: string;
   email: string;
+  role?: string;
+  roleDisplayName?: string;
+  permissions?: string[];
+  isActive?: boolean;
   isEmailVerified?: boolean;
   emailVerifiedAt?: string | null;
   passwordChangedAt?: string | null;

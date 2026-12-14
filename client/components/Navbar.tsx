@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
+import { getNavItemsForUser } from "@/lib/rbac";
 import { useEffect, useState } from "react";
 
 export function Navbar() {
@@ -24,20 +25,9 @@ export function Navbar() {
 
   const initial = user?.name?.charAt(0).toUpperCase() ?? "U";
   const firstName = user?.name?.split(" ")[0] ?? "there";
+  const roleLabel = user?.roleDisplayName || user?.role || "Member";
 
-  const navLinks = isLoggedIn
-    ? [
-        { href: "/dashboard", label: "Dashboard", icon: "⚡" },
-        { href: "/practice", label: "Practice", icon: "🎯" },
-        { href: "/arena", label: "Arena", icon: "🏆" },
-        { href: "/history", label: "My Sessions", icon: "📊" },
-        { href: "/security", label: "Security", icon: "🛡️" },
-      ]
-    : [
-        { href: "/#features", label: "Features", icon: "✨" },
-        { href: "/#how-it-works", label: "How It Works", icon: "🔍" },
-        { href: "/#domains", label: "Domains", icon: "🧩" },
-      ];
+  const navLinks = getNavItemsForUser(isLoggedIn ? user : null);
 
   return (
     <nav
@@ -73,12 +63,12 @@ export function Navbar() {
           </Link>
 
           {/* ── Desktop Nav Links ── */}
-          <div className="hidden lg:flex items-center gap-1 min-w-0">
+          <div className="hidden lg:flex items-center gap-1 min-w-0 overflow-x-auto">
             {navLinks.map((link) => (
               <Link key={link.href} href={link.href}>
                 <button
                   type="button"
-                  className={`relative px-4 py-2 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap ${
+                  className={`relative px-3 py-2 text-sm font-medium rounded-full transition-all duration-200 whitespace-nowrap ${
                     isActive(link.href)
                       ? "text-primary bg-primary/10"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
@@ -115,6 +105,9 @@ export function Navbar() {
                     <span className="text-foreground font-semibold">
                       {firstName}
                     </span>
+                  </span>
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 capitalize whitespace-nowrap">
+                    {roleLabel}
                   </span>
                 </Link>
 
@@ -216,10 +209,15 @@ export function Navbar() {
                     {initial}
                   </span>
                 </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground truncate">
-                    {user?.name ?? "Welcome back"}
-                  </p>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-sm font-semibold text-foreground truncate">
+                      {user?.name ?? "Welcome back"}
+                    </p>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 capitalize">
+                      {roleLabel}
+                    </span>
+                  </div>
                   <p className="text-xs text-muted-foreground truncate">
                     {user?.email ?? "Ready to practice?"}
                   </p>

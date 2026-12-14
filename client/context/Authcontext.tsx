@@ -17,6 +17,12 @@ import {
   setToken,
   StoredUser,
 } from "@/lib/auth";
+import {
+  getDefaultLandingRoute,
+  hasAllPermissions as checkAllPermissions,
+  hasAnyPermission as checkAnyPermission,
+  hasPermission as checkPermission,
+} from "@/lib/rbac";
 
 // ── Types ─────────────────────────────────────────────────
 export interface RegisterResult {
@@ -25,7 +31,7 @@ export interface RegisterResult {
   message: string;
 }
 
-interface AuthContextValue {
+export interface AuthContextValue {
   user: StoredUser | null;
   token: string | null;
   isLoading: boolean;
@@ -39,6 +45,9 @@ interface AuthContextValue {
   logout: () => Promise<void>;
   clearLocalSession: (redirectTo?: string) => void;
   refreshUser: () => Promise<void>;
+  hasPermission: (permission: string) => boolean;
+  hasAnyPermission: (permissions: string[]) => boolean;
+  hasAllPermissions: (permissions: string[]) => boolean;
 }
 
 // ── Context ───────────────────────────────────────────────
@@ -52,19 +61,63 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setTokenState] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Hydrate from localStorage asynchronously on client mount
+  // Hydrate from localStorage + verify/refresh via /api/auth/me
   useEffect(() => {
     let active = true;
-    Promise.resolve().then(() => {
-      if (!active) return;
-      const storedToken = getToken();
-      const storedUser = getStoredUser();
-      if (storedToken && storedUser) {
+    const storedToken = getToken();
+    const storedUser = getStoredUser();
+
+    if (!storedToken) {
+      Promise.resolve().then(() => {
+        if (!active) return;
+        setIsLoading(false);
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    const hasHydratedPermissions =
+      !!storedUser && Array.isArray(storedUser.permissions);
+
+    if (hasHydratedPermissions) {
+      Promise.resolve().then(() => {
+        if (!active) return;
         setTokenState(storedToken);
         setUser(storedUser);
-      }
-      setIsLoading(false);
-    });
+        setIsLoading(false);
+      });
+    } else if (storedUser) {
+      Promise.resolve().then(() => {
+        if (!active) return;
+        setTokenState(storedToken);
+        setUser(storedUser);
+      });
+    }
+
+    axiosInstance
+      .get("/api/auth/me")
+      .then(({ data }) => {
+        if (!active) return;
+        if (data?.user) {
+          setStoredUser(data.user);
+          setTokenState(storedToken);
+          setUser(data.user);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        if (!hasHydratedPermissions) {
+          clearAuth();
+          setTokenState(null);
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (!active) return;
+        setIsLoading(false);
+      });
+
     return () => {
       active = false;
     };
@@ -85,7 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setTokenState(data.token);
         setUser(data.user);
 
-        router.push("/dashboard");
+        router.push(getDefaultLandingRoute(data.user));
       } finally {
         setIsLoading(false);
       }
@@ -114,7 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setStoredUser(data.user);
           setTokenState(data.token);
           setUser(data.user);
-          router.push("/dashboard");
+          router.push(getDefaultLandingRoute(data.user));
         } else {
           router.push(`/verify-email?email=${encodeURIComponent(email)}`);
         }
@@ -174,6 +227,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [router]);
 
+  const hasPermission = useCallback(
+    (permission: string) => checkPermission(user, permission),
+    [user]
+  );
+
+  const hasAnyPermission = useCallback(
+    (permissions: string[]) => checkAnyPermission(user, permissions),
+    [user]
+  );
+
+  const hasAllPermissions = useCallback(
+    (permissions: string[]) => checkAllPermissions(user, permissions),
+    [user]
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -185,6 +253,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       logout,
       clearLocalSession,
       refreshUser,
+      hasPermission,
+      hasAnyPermission,
+      hasAllPermissions,
     }),
     [
       user,
@@ -195,6 +266,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       logout,
       clearLocalSession,
       refreshUser,
+      hasPermission,
+      hasAnyPermission,
+      hasAllPermissions,
     ]
   );
 

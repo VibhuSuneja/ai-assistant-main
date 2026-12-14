@@ -7,15 +7,19 @@ const {
   getInterview,
 } = require("../controllers/interviewcontroller.js");
 const { protect } = require("../middleware/auth.js");
+const {
+  requirePermission,
+  enforceMaintenanceMode,
+} = require("../middleware/rbac.js");
 
 const router = express.Router();
 
-router.use(protect); // all routes require auth
+router.use(protect, enforceMaintenanceMode); // all routes require auth & non-maintenance
 
-router.get("/companies", getCompanies);
-router.post("/start", startInterview);
-router.post("/submit-answer", submitAnswer);
-router.get("/", getInterviews);
-router.get("/:id", getInterview);
+router.get("/companies", requirePermission("interviews:read"), getCompanies);
+router.post("/start", requirePermission("interviews:write"), startInterview);
+router.post("/submit-answer", requirePermission("interviews:write"), submitAnswer);
+router.get("/", requirePermission("interviews:read"), getInterviews);
+router.get("/:id", requirePermission("interviews:read"), getInterview);
 
 module.exports = router;

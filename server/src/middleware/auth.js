@@ -2,6 +2,8 @@ const jwt = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const User = require("../models/User");
 const Session = require("../models/Session");
+const { getPlatformSettings } = require("../models/SystemSetting");
+const { resolveUserAuthorization } = require("../services/rbacService");
 const { hashToken, timingSafeEqualHex } = require("../services/cryptoService");
 
 const LAST_ACTIVE_THROTTLE_MS = 60 * 1000;
@@ -122,7 +124,7 @@ const protect = async (req, res, next) => {
     }
 
     const user = await User.findById(decoded.userId).select(
-      "name email isEmailVerified lockoutUntil"
+      "name email role isActive isEmailVerified lockoutUntil"
     );
 
     if (!user) {
@@ -132,7 +134,19 @@ const protect = async (req, res, next) => {
       });
     }
 
-    if (!user.isEmailVerified) {
+    if (user.isActive === false) {
+      return res.status(403).json({
+        code: "ACCOUNT_DISABLED",
+        message: "Your account has been disabled. Please contact an administrator.",
+      });
+    }
+
+    const settings = await getPlatformSettings();
+    const requireEmailVerification = settings
+      ? settings.requireEmailVerification !== false
+      : true;
+
+    if (requireEmailVerification && !user.isEmailVerified) {
       return res.status(403).json({
         code: "EMAIL_NOT_VERIFIED",
         message: "Please verify your email address before signing in.",
@@ -162,9 +176,12 @@ const protect = async (req, res, next) => {
       );
     }
 
+    const authz = await resolveUserAuthorization(user);
+
     req.userId = user._id.toString();
     req.sessionId = session._id.toString();
     req.user = user;
+    req.authz = authz;
     next();
   } catch (err) {
     return res.status(500).json({

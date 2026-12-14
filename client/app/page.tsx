@@ -3,24 +3,28 @@
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { getToken } from "@/lib/auth";
+import { getStoredUser, getToken } from "@/lib/auth";
+import { getDefaultLandingRoute } from "@/lib/rbac";
+import { useAuth } from "@/hooks/useAuth";
 import { useEffect, useState } from "react";
 
 export default function Home() {
   const router = useRouter();
+  const { user, isLoggedIn, isLoading } = useAuth();
   const [activeTab, setActiveTab] = useState(0);
   const [activeFaq, setActiveFaq] = useState<number | null>(null);
 
   useEffect(() => {
-    if (getToken()) {
-      router.push("/dashboard");
+    if (isLoading) return;
+    if (isLoggedIn || getToken()) {
+      router.push(getDefaultLandingRoute(user ?? getStoredUser()));
     }
-  }, [router]);
+  }, [isLoading, isLoggedIn, user, router]);
 
   // Auto-rotate testimonials
   useEffect(() => {
     const timer = setInterval(() => {
-      setActiveTab((prev) => (prev + 1) % testimonials.length);
+      setActiveTab((prev) => (prev + 1) % 3);
     }, 4000);
     return () => clearInterval(timer);
   }, []);
@@ -276,7 +280,7 @@ export default function Home() {
           </h2>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
             Most candidates fail not because they lack knowledge — but because
-            they've never practiced translating that knowledge under pressure.
+            they&apos;ve never practiced translating that knowledge under pressure.
           </p>
         </div>
         <div className="grid md:grid-cols-2 gap-6">
@@ -483,17 +487,17 @@ export default function Home() {
               </p>
             </div>
             <p className="font-semibold text-foreground text-lg mb-4">
-              "Explain the difference between `useEffect` and `useLayoutEffect`
-              in React. When would you use each?"
+              &quot;Explain the difference between `useEffect` and `useLayoutEffect`
+              in React. When would you use each?&quot;
             </p>
             <div className="bg-muted/30 rounded-lg p-4">
               <p className="text-xs font-semibold text-muted-foreground mb-2">
                 Your Answer
               </p>
               <p className="text-sm text-foreground/80 italic">
-                "useEffect runs after the render is painted to the screen, while
+                &quot;useEffect runs after the render is painted to the screen, while
                 useLayoutEffect runs synchronously after all DOM mutations but
-                before the browser paints..."
+                before the browser paints...&quot;
               </p>
             </div>
           </Card>
@@ -533,7 +537,7 @@ export default function Home() {
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Missed the performance implication: useLayoutEffect can cause
-                  visual lag if overused. Didn't mention accessibility-related
+                  visual lag if overused. Didn&apos;t mention accessibility-related
                   animation use cases.
                 </p>
               </div>
@@ -542,8 +546,8 @@ export default function Home() {
                   🔁 Follow-up Question
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  "Can overusing useLayoutEffect affect perceived performance?
-                  How would you debug it?"
+                  &quot;Can overusing useLayoutEffect affect perceived performance?
+                  How would you debug it?&quot;
                 </p>
               </div>
             </div>
@@ -660,7 +664,7 @@ export default function Home() {
                 ))}
               </div>
               <p className="text-muted-foreground text-sm leading-relaxed italic">
-                "{t.text}"
+                &quot;{t.text}&quot;
               </p>
             </Card>
           ))}

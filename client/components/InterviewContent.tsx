@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/hooks/useAuth";
 import axiosInstance from "@/lib/axios";
+import { getDefaultLandingRoute } from "@/lib/rbac";
 import { useRouter, useSearchParams } from "next/navigation";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 interface Message {
   id: string;
   content: string;
@@ -36,7 +37,7 @@ interface FinalReport {
   turns: TurnRecord[];
 }
 
-const TOTAL_QUESTIONS = 5;
+const DEFAULT_MAX_QUESTIONS = 5;
 
 const domainEmoji: Record<string, string> = {
   JavaScript: "🟨",
@@ -51,13 +52,14 @@ const domainEmoji: Record<string, string> = {
 };
 const InterviewContent = () => {
   const router = useRouter();
-  const { isLoggedIn, isLoading: authLoading } = useAuth();
+  const { isLoggedIn, user } = useAuth();
   const searchParams = useSearchParams();
   const domain = searchParams.get("domain") || "General";
   const company = searchParams.get("company") || "General";
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [sessionId, setSessionId] = useState<string>("");
+  const [maxQuestions, setMaxQuestions] = useState<number>(DEFAULT_MAX_QUESTIONS);
   const [interviewScore, setInterviewScore] = useState<number | null>(null);
   const [isInterviewComplete, setIsInterviewComplete] = useState(false);
   const [questionsAnswered, setQuestionsAnswered] = useState(0);
@@ -65,27 +67,9 @@ const InterviewContent = () => {
   const [finalReport, setFinalReport] = useState<FinalReport | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
-  const [sessionStartTime] = useState(Date.now());
   const startedRef = useRef(false);
-  useEffect(() => {
-    if (!authLoading && !isLoggedIn) {
-      router.push("/login");
-    }
-  }, [isLoggedIn, authLoading, router]);
 
-  useEffect(() => {
-    if (isLoggedIn && !startedRef.current) {
-      startedRef.current = true;
-      startInterview();
-    }
-  }, [isLoggedIn]);
-
-  useEffect(() => {
-    if (isInterviewComplete) return;
-    const t = setInterval(() => setElapsedSeconds((s) => s + 1), 1000);
-    return () => clearInterval(t);
-  }, [isInterviewComplete]);
-  const startInterview = async () => {
+  const startInterview = useCallback(async () => {
     try {
       setIsLoading(true);
       const { data } = await axiosInstance.post("/api/interviews/start", {
@@ -94,6 +78,11 @@ const InterviewContent = () => {
       });
       if (data) {
         setSessionId(data.sessionId);
+        if (typeof data.maxQuestions === "number" && data.maxQuestions > 0) {
+          setMaxQuestions(data.maxQuestions);
+        } else {
+          setMaxQuestions(DEFAULT_MAX_QUESTIONS);
+        }
         setQuestionsAnswered(0);
         setDifficulty(data.difficulty || 2);
         setFinalReport(null);
@@ -106,11 +95,11 @@ const InterviewContent = () => {
           },
         ]);
       }
-    } catch (error) {
+    } catch {
       setMessages([
         {
           id: "1",
-          content: "Connection error.Please check your network",
+          content: "Connection error. Please check your network",
           isUser: false,
           timestamp: new Date(),
         },
@@ -118,7 +107,23 @@ const InterviewContent = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [domain, company]);
+
+  useEffect(() => {
+    if (!isLoggedIn || startedRef.current) return;
+    const id = window.setTimeout(() => {
+      if (startedRef.current) return;
+      startedRef.current = true;
+      void startInterview();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [isLoggedIn, startInterview]);
+
+  useEffect(() => {
+    if (isInterviewComplete) return;
+    const t = setInterval(() => setElapsedSeconds((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [isInterviewComplete]);
   const formatTime = (s: number) =>
     `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
   const handleSendMessage = async (userMessage: string) => {
@@ -158,7 +163,7 @@ const InterviewContent = () => {
             timestamp: new Date(),
           },
         ]);
-        if (data.isComplete || newCount >= TOTAL_QUESTIONS) {
+        if (data.isComplete || newCount >= maxQuestions) {
           setInterviewScore(typeof data.score === "number" ? data.score : 0);
           if (data.report) {
             setFinalReport(data.report);
@@ -178,7 +183,7 @@ const InterviewContent = () => {
           }, 500);
         }
       }
-    } catch (error) {
+    } catch {
       setMessages((prev) => [
         ...prev,
         {
@@ -192,9 +197,7 @@ const InterviewContent = () => {
       setIsLoading(false);
     }
   };
-  const handleEndInterview = () => router.push("/dashboard");
-  if (authLoading) return null;
-  if (!isLoggedIn) return null;
+  const handleEndInterview = () => router.push(getDefaultLandingRoute(user));
   const score = interviewScore ?? 0;
   const scoreLabel =
     score >= 80
@@ -246,11 +249,11 @@ const InterviewContent = () => {
               <div className="hidden sm:flex flex-col items-center gap-1.5">
                 <ProgressDots
                   current={questionsAnswered}
-                  total={TOTAL_QUESTIONS}
+                  total={maxQuestions}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Question {Math.min(questionsAnswered + 1, TOTAL_QUESTIONS)} of{" "}
-                  {TOTAL_QUESTIONS}
+                  Question {Math.min(questionsAnswered + 1, maxQuestions)} of{" "}
+                  {maxQuestions}
                 </p>
               </div>
             )}
@@ -304,8 +307,8 @@ const InterviewContent = () => {
             <div className="sm:hidden mt-3">
               <div className="flex items-center justify-between text-xs text-muted-foreground mb-1.5">
                 <span>
-                  Q{Math.min(questionsAnswered + 1, TOTAL_QUESTIONS)} of{" "}
-                  {TOTAL_QUESTIONS}
+                  Q{Math.min(questionsAnswered + 1, maxQuestions)} of{" "}
+                  {maxQuestions}
                 </span>
                 <span className="font-mono">{formatTime(elapsedSeconds)}</span>
               </div>
@@ -313,7 +316,7 @@ const InterviewContent = () => {
                 <div
                   className="h-full bg-gradient-to-r from-primary to-accent rounded-full transition-all duration-700"
                   style={{
-                    width: `${(questionsAnswered / TOTAL_QUESTIONS) * 100}%`,
+                    width: `${(questionsAnswered / maxQuestions) * 100}%`,
                   }}
                 />
               </div>
@@ -332,7 +335,7 @@ const InterviewContent = () => {
                   Interview Complete!
                 </h2>
                 <p className="text-sm text-muted-foreground mb-8">
-                  Here's how you performed
+                  Here&apos;s how you performed
                 </p>
 
                 <ScoreRing score={score} />
@@ -504,6 +507,43 @@ const InterviewContent = () => {
           </>
         )}
       </div>
+
+      {showExitConfirm && (
+        <div
+          className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowExitConfirm(false);
+          }}
+        >
+          <Card className="w-full max-w-sm p-6 border border-border shadow-xl space-y-4">
+            <h2 className="text-lg font-bold text-foreground">
+              Leave Interview?
+            </h2>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Your current progress will not be saved as a completed interview
+              session.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowExitConfirm(false)}
+                className="rounded-full text-xs"
+              >
+                Continue
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={handleEndInterview}
+                className="rounded-full text-xs"
+              >
+                Exit to Dashboard
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
     </div>
   );
 };

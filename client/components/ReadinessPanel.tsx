@@ -5,6 +5,9 @@ import axiosInstance from "@/lib/axios";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PermissionGate } from "@/components/rbac/PermissionGate";
+import { useAuth } from "@/hooks/useAuth";
+import { PERMISSIONS } from "@/lib/rbac";
 
 type CandidateTrack = "fresher" | "internship" | "experienced";
 
@@ -66,6 +69,8 @@ const CATEGORY_STYLES: Record<string, string> = {
 };
 
 export function ReadinessPanel() {
+  const { hasPermission } = useAuth();
+  const canWriteReadiness = hasPermission(PERMISSIONS.READINESS_WRITE);
   const [profile, setProfile] = useState<ReadinessProfile | null>(null);
   const [track, setTrack] = useState<CandidateTrack>("fresher");
   const [skills, setSkills] = useState<SkillAssessment[]>([]);
@@ -76,10 +81,11 @@ export function ReadinessPanel() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    let active = true;
     const loadProfile = async () => {
       try {
-        setLoading(true);
         const { data } = await axiosInstance.get("/api/readiness");
+        if (!active) return;
         if (data?.profile) {
           setProfile(data.profile);
           setTrack(data.profile.candidateTrack || "fresher");
@@ -87,12 +93,15 @@ export function ReadinessPanel() {
         }
       } catch (err) {
         console.error("Failed to load readiness profile:", err);
-        setError("Could not load readiness profile.");
+        if (active) setError("Could not load readiness profile.");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
-    loadProfile();
+    void loadProfile();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleAddSkill = () => {
@@ -155,17 +164,19 @@ export function ReadinessPanel() {
               self-assessment.
             </p>
           </div>
-          <Button
-            onClick={handleEvaluate}
-            disabled={evaluating}
-            className="bg-gradient-to-r from-primary to-accent text-white rounded-full px-5 text-xs"
-          >
-            {evaluating
-              ? "Evaluating..."
-              : latest
-                ? "Re-Evaluate Readiness"
-                : "Evaluate Placement Readiness"}
-          </Button>
+          <PermissionGate permission={PERMISSIONS.READINESS_WRITE}>
+            <Button
+              onClick={handleEvaluate}
+              disabled={evaluating}
+              className="bg-gradient-to-r from-primary to-accent text-white rounded-full px-5 text-xs"
+            >
+              {evaluating
+                ? "Evaluating..."
+                : latest
+                  ? "Re-Evaluate Readiness"
+                  : "Evaluate Placement Readiness"}
+            </Button>
+          </PermissionGate>
         </div>
 
         {error && (
@@ -182,8 +193,9 @@ export function ReadinessPanel() {
               <button
                 key={t.value}
                 type="button"
-                onClick={() => setTrack(t.value)}
-                className={`text-xs px-3.5 py-1.5 rounded-full border font-medium transition-all ${
+                disabled={!canWriteReadiness}
+                onClick={() => canWriteReadiness && setTrack(t.value)}
+                className={`text-xs px-3.5 py-1.5 rounded-full border font-medium transition-all disabled:opacity-60 disabled:cursor-not-allowed ${
                   track === t.value
                     ? "bg-primary text-primary-foreground border-primary"
                     : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground"
@@ -200,41 +212,43 @@ export function ReadinessPanel() {
           <p className="text-xs font-semibold text-foreground">
             Skill Self-Assessment (1 = Beginner, 5 = Expert)
           </p>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Input
-              value={newSkill}
-              onChange={(e) => setNewSkill(e.target.value)}
-              placeholder="Add skill (e.g., React, DSA, SQL)"
-              className="text-xs h-9"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleAddSkill();
-                }
-              }}
-            />
-            <select
-              value={newRating}
-              onChange={(e) => setNewRating(Number(e.target.value))}
-              aria-label="Skill rating"
-              className="h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground"
-            >
-              {[1, 2, 3, 4, 5].map((r) => (
-                <option key={r} value={r}>
-                  Rating: {r}/5
-                </option>
-              ))}
-            </select>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleAddSkill}
-              className="h-9 text-xs"
-            >
-              + Add Skill
-            </Button>
-          </div>
+          <PermissionGate permission={PERMISSIONS.READINESS_WRITE}>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Input
+                value={newSkill}
+                onChange={(e) => setNewSkill(e.target.value)}
+                placeholder="Add skill (e.g., React, DSA, SQL)"
+                className="text-xs h-9"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddSkill();
+                  }
+                }}
+              />
+              <select
+                value={newRating}
+                onChange={(e) => setNewRating(Number(e.target.value))}
+                aria-label="Skill rating"
+                className="h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground"
+              >
+                {[1, 2, 3, 4, 5].map((r) => (
+                  <option key={r} value={r}>
+                    Rating: {r}/5
+                  </option>
+                ))}
+              </select>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleAddSkill}
+                className="h-9 text-xs"
+              >
+                + Add Skill
+              </Button>
+            </div>
+          </PermissionGate>
           {skills.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-2">
               {skills.map((s) => (
@@ -243,14 +257,16 @@ export function ReadinessPanel() {
                   className="inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-muted border border-border/60 text-foreground"
                 >
                   {s.skill} · {s.rating}/5
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveSkill(s.skill)}
-                    className="text-muted-foreground hover:text-destructive ml-1"
-                    aria-label={`Remove ${s.skill}`}
-                  >
-                    ✕
-                  </button>
+                  <PermissionGate permission={PERMISSIONS.READINESS_WRITE}>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSkill(s.skill)}
+                      className="text-muted-foreground hover:text-destructive ml-1"
+                      aria-label={`Remove ${s.skill}`}
+                    >
+                      ✕
+                    </button>
+                  </PermissionGate>
                 </span>
               ))}
             </div>

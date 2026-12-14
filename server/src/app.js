@@ -6,6 +6,8 @@ const interviewRoutes = require("./routes/interview.js");
 const resumeRoutes = require("./routes/resume.js");
 const readinessRoutes = require("./routes/readiness.js");
 const arenaRoutes = require("./routes/arena.js");
+const mentorRoutes = require("./routes/mentor.js");
+const adminRoutes = require("./routes/admin.js");
 
 function getAllowedOrigins() {
   const raw =
@@ -66,6 +68,8 @@ function createApp() {
   app.use("/api/resume", resumeRoutes);
   app.use("/api/readiness", readinessRoutes);
   app.use("/api/arena", arenaRoutes);
+  app.use("/api/mentor", mentorRoutes);
+  app.use("/api/admin", adminRoutes);
 
   app.get("/", (req, res) => {
     res.send("Backend is running!");

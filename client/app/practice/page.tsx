@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/hooks/useAuth";
+import { ProtectedRoute } from "@/components/rbac/ProtectedRoute";
+import { PERMISSIONS } from "@/lib/rbac";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
@@ -27,22 +28,13 @@ const DOMAINS = [
   { label: "General", emoji: "🎯", desc: "Mixed technical & problem-solving" },
 ];
 
-export default function PracticePage() {
+function PracticeContent() {
   const router = useRouter();
-  const { isLoggedIn, isLoading } = useAuth();
   const [selectedCompany, setSelectedCompany] = useState("General");
-
-  useEffect(() => {
-    if (!isLoading && !isLoggedIn) {
-      router.push("/login");
-    }
-  }, [isLoggedIn, isLoading, router]);
-
-  if (isLoading || !isLoggedIn) return null;
 
   const handleStart = (domain: string) => {
     router.push(
-      `/interview?domain=${encodeURIComponent(domain)}&company=${encodeURIComponent(selectedCompany)}`,
+      `/interview?domain=${encodeURIComponent(domain)}&company=${encodeURIComponent(selectedCompany)}`
     );
   };
 
@@ -106,5 +98,13 @@ export default function PracticePage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function PracticePage() {
+  return (
+    <ProtectedRoute requiredPermissions={[PERMISSIONS.INTERVIEWS_WRITE]}>
+      <PracticeContent />
+    </ProtectedRoute>
   );
 }

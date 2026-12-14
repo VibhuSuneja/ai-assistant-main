@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
 import axios from "axios";
-import { useAuth } from "@/hooks/useAuth";
+import axiosInstance from "@/lib/axios";
+import { ProtectedRoute } from "@/components/rbac/ProtectedRoute";
+import { PERMISSIONS } from "@/lib/rbac";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -22,8 +23,6 @@ import {
   Crown,
   Zap,
 } from "lucide-react";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 type Category = "All" | "HR" | "Technical" | "Aptitude" | "Domain-Specific";
 type Frequency = "all" | "daily" | "weekly";
@@ -157,10 +156,7 @@ const renderBadgeIcon = (icon: string) => {
   }
 };
 
-export default function ArenaPage() {
-  const router = useRouter();
-  const { isLoggedIn, isLoading: authLoading } = useAuth();
-
+function ArenaContent() {
   const [activeTab, setActiveTab] = useState<"challenges" | "leaderboard" | "profile">("challenges");
   const [categoryFilter, setCategoryFilter] = useState<Category>("All");
   const [frequencyFilter, setFrequencyFilter] = useState<Frequency>("all");
@@ -181,33 +177,18 @@ export default function ArenaPage() {
   const [newlyEarnedBadges, setNewlyEarnedBadges] = useState<{ id: string; name: string; description: string }[]>([]);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
-  const getAuthHeaders = () => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
-    return token ? { Authorization: `Bearer ${token}` } : {};
-  };
-
-  useEffect(() => {
-    if (!authLoading && !isLoggedIn) {
-      router.push("/login");
-    }
-  }, [authLoading, isLoggedIn, router]);
-
   const fetchArenaData = useCallback(async () => {
-    if (!isLoggedIn) return;
     setLoading(true);
     setError(null);
     try {
-      const headers = getAuthHeaders();
       const [chalRes, lbRes, profRes] = await Promise.all([
-        axios.get(`${API_BASE}/api/arena/challenges`, {
-          headers,
+        axiosInstance.get("/api/arena/challenges", {
           params: { category: categoryFilter, frequency: frequencyFilter },
         }),
-        axios.get(`${API_BASE}/api/arena/leaderboard`, {
-          headers,
+        axiosInstance.get("/api/arena/leaderboard", {
           params: { category: categoryFilter },
         }),
-        axios.get(`${API_BASE}/api/arena/profile`, { headers }),
+        axiosInstance.get("/api/arena/profile"),
       ]);
       setChallenges(chalRes.data.challenges || []);
       setLeaderboard(lbRes.data.leaderboard || []);
@@ -219,10 +200,13 @@ export default function ArenaPage() {
     } finally {
       setLoading(false);
     }
-  }, [isLoggedIn, categoryFilter, frequencyFilter]);
+  }, [categoryFilter, frequencyFilter]);
 
   useEffect(() => {
-    fetchArenaData();
+    const id = window.setTimeout(() => {
+      void fetchArenaData();
+    }, 0);
+    return () => window.clearTimeout(id);
   }, [fetchArenaData]);
 
   // Timer while solving a challenge
@@ -237,9 +221,7 @@ export default function ArenaPage() {
   const openChallenge = async (id: string) => {
     try {
       setError(null);
-      const res = await axios.get(`${API_BASE}/api/arena/challenges/${id}`, {
-        headers: getAuthHeaders(),
-      });
+      const res = await axiosInstance.get(`/api/arena/challenges/${id}`);
       setSelectedChallenge(res.data.challenge);
       setAttemptResult(res.data.attempt || null);
       setAnswers({});
@@ -263,10 +245,9 @@ export default function ArenaPage() {
         })),
         timeTakenSeconds: elapsedSeconds,
       };
-      const res = await axios.post(
-        `${API_BASE}/api/arena/challenges/${selectedChallenge._id}/submit`,
-        payload,
-        { headers: getAuthHeaders() }
+      const res = await axiosInstance.post(
+        `/api/arena/challenges/${selectedChallenge._id}/submit`,
+        payload
       );
       setAttemptResult(res.data.attempt);
       setNewlyEarnedBadges(res.data.newlyEarnedBadges || []);
@@ -278,16 +259,6 @@ export default function ArenaPage() {
       setSubmitting(false);
     }
   };
-
-  if (authLoading || (!isLoggedIn && loading)) {
-    return (
-      <div className="min-h-screen bg-background">
-        <div className="max-w-7xl mx-auto px-4 py-12 text-center text-muted-foreground">
-          Loading Peer Challenge Arena...
-        </div>
-      </div>
-    );
-  }
 
   // ── Challenge Solving / Results View ────────────────────────
   if (selectedChallenge) {
@@ -789,5 +760,13 @@ export default function ArenaPage() {
         )}
       </main>
     </div>
+  );
+}
+
+export default function ArenaPage() {
+  return (
+    <ProtectedRoute requiredPermissions={[PERMISSIONS.ARENA_PARTICIPATE]}>
+      <ArenaContent />
+    </ProtectedRoute>
   );
 }

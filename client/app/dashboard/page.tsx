@@ -1,5 +1,6 @@
 "use client";
 
+import axios from "axios";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useAuth } from "@/hooks/useAuth";
@@ -7,6 +8,9 @@ import axiosInstance from "@/lib/axios";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ReadinessPanel } from "@/components/ReadinessPanel";
+import { ProtectedRoute } from "@/components/rbac/ProtectedRoute";
+import { PermissionGate } from "@/components/rbac/PermissionGate";
+import { PERMISSIONS } from "@/lib/rbac";
 
 interface Interview {
   id: string;
@@ -14,6 +18,50 @@ interface Interview {
   score: number;
   duration: number;
   topic: string;
+}
+
+interface InterviewTurnDetail {
+  turnNumber: number;
+  topic: string;
+  difficulty: number;
+  status?: string;
+  score: number;
+  decision: string;
+  feedback?: string;
+}
+
+interface SelectedInterviewDetail {
+  domain: string;
+  score: number;
+  duration: number;
+  feedback?: string;
+  finalReport?: {
+    summary?: string;
+    skippedCount?: number;
+    repeatedCount?: number;
+    companyName?: string;
+    meetsCompanyStandard?: boolean;
+    passingBar?: number;
+    companyFeedback?: string;
+    strengths?: string[];
+    improvements?: string[];
+  };
+  turns?: InterviewTurnDetail[];
+}
+
+interface ReceivedFeedbackItem {
+  _id: string;
+  rating: number;
+  comment: string;
+  strengths?: string[];
+  improvements?: string[];
+  actionItems?: string[];
+  createdAt: string;
+  mentorId?: {
+    _id?: string;
+    name?: string;
+    email?: string;
+  } | string;
 }
 
 interface ResumeAnalysis {
@@ -38,6 +86,7 @@ const INTERVIEW_DOMAINS = [
   { label: "Database Design", icon: "🗄️", desc: "SQL, NoSQL, indexing" },
   { label: "General", icon: "🎯", desc: "Behavioural & fundamentals" },
 ];
+
 function ResumePanel({
   onDomainSelect,
 }: {
@@ -49,7 +98,7 @@ function ResumePanel({
   const [analysis, setAnalysis] = useState<ResumeAnalysis | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<"upload" | "analyzing" | "results">(
-    "upload",
+    "upload"
   );
   const [analyzingStep, setAnalyzingStep] = useState(0);
 
@@ -59,6 +108,7 @@ function ResumePanel({
     "Mapping to interview domains…",
     "Generating recommendations…",
   ];
+
   const handleFile = (f: File) => {
     const allowed = [
       "application/pdf",
@@ -79,6 +129,7 @@ function ResumePanel({
     setAnalysis(null);
     setStep("upload");
   };
+
   const handleAnalyze = async () => {
     if (!file) return;
     setStep("analyzing");
@@ -91,38 +142,35 @@ function ResumePanel({
     try {
       const formData = new FormData();
       formData.append("resume", file);
-      const { data } = await axiosInstance.post(
+      const { data } = await axiosInstance.post<{ analysis: ResumeAnalysis }>(
         "/api/resume/analyze",
         formData,
         {
           headers: { "Content-Type": "multipart/form-data" },
-        },
+        }
       );
       setAnalysis(data.analysis);
       setStep("results");
-    } catch (error: any) {
-      setError(error?.response?.data?.message);
+    } catch (err: unknown) {
+      const msg = axios.isAxiosError<{ message?: string }>(err)
+        ? err.response?.data?.message || "Failed to analyze resume."
+        : "Failed to analyze resume.";
+      setError(msg);
       setStep("upload");
     } finally {
       clearInterval(interval);
     }
   };
+
   const reset = () => {
     setFile(null);
     setAnalysis(null);
     setError(null);
     setStep("upload");
   };
-  const levelColor = (l: string) =>
-    l === "Senior"
-      ? "text-purple-500"
-      : l === "Mid"
-        ? "text-blue-500"
-        : "text-green-500";
 
   return (
     <Card className="border border-border/50 overflow-hidden">
-      {/* Header */}
       <div className="px-5 py-4 border-b border-border/40 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-primary/20 to-accent/20 border border-primary/20 flex items-center justify-center text-lg">
@@ -148,7 +196,6 @@ function ResumePanel({
       </div>
 
       <div className="p-5">
-        {/* Upload */}
         {step === "upload" && (
           <div className="space-y-4">
             <div
@@ -269,7 +316,7 @@ function ResumePanel({
             )}
 
             <Button
-              onClick={handleAnalyze}
+              onClick={() => void handleAnalyze()}
               disabled={!file}
               className="w-full rounded-xl bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white font-semibold py-5 disabled:opacity-40 disabled:cursor-not-allowed"
             >
@@ -278,7 +325,6 @@ function ResumePanel({
           </div>
         )}
 
-        {/* Analyzing */}
         {step === "analyzing" && (
           <div className="py-10 flex flex-col items-center gap-6">
             <div className="relative w-16 h-16">
@@ -308,10 +354,8 @@ function ResumePanel({
           </div>
         )}
 
-        {/* Results */}
         {step === "results" && analysis && (
           <div className="space-y-5">
-            {/* Summary */}
             <div className="p-4 bg-gradient-to-br from-primary/5 to-accent/5 border border-primary/20 rounded-xl">
               <div className="flex items-center gap-2 mb-2">
                 <span className="text-lg">🧠</span>
@@ -333,7 +377,6 @@ function ResumePanel({
               </p>
             </div>
 
-            {/* Skills */}
             {analysis.skillsDetected.length > 0 && (
               <div>
                 <p className="text-xs font-bold text-foreground mb-2">
@@ -352,7 +395,6 @@ function ResumePanel({
               </div>
             )}
 
-            {/* Recommended domains */}
             <div>
               <p className="text-xs font-bold text-foreground mb-2.5">
                 🎯 Recommended Interview Domains
@@ -360,7 +402,7 @@ function ResumePanel({
               <div className="space-y-2">
                 {analysis.recommendedDomains.map((rec, i) => {
                   const meta = INTERVIEW_DOMAINS.find(
-                    (d) => d.label === rec.label,
+                    (d) => d.label === rec.label
                   );
                   return (
                     <button
@@ -406,7 +448,6 @@ function ResumePanel({
               </div>
             </div>
 
-            {/* Strengths */}
             {analysis.strengths.length > 0 && (
               <div className="p-4 bg-green-500/5 border border-green-500/20 rounded-xl">
                 <p className="text-xs font-bold text-green-600 dark:text-green-400 mb-2.5">
@@ -437,60 +478,95 @@ function ResumePanel({
     </Card>
   );
 }
-const page = () => {
+
+function DashboardContent() {
   const router = useRouter();
-  const { isLoggedIn, isLoading: authLoading, user } = useAuth();
-  const [interviews, setIntervies] = useState<Interview[]>([]);
-  const [dataLoading, setDataLoading] = useState(true);
-  const [ShowDomainSelector, setShowDomainSelector] = useState(false);
+  const { user, hasPermission } = useAuth();
+  const canReadInterviews = hasPermission(PERMISSIONS.INTERVIEWS_READ);
+  const canReadReports = hasPermission(PERMISSIONS.REPORTS_READ);
+  const canWriteReadiness = hasPermission(PERMISSIONS.READINESS_WRITE);
+  const canReadFeedbackOwn = hasPermission(PERMISSIONS.FEEDBACK_READ_OWN);
+
+  const [interviews, setInterviews] = useState<Interview[]>([]);
+  const [dataLoading, setDataLoading] = useState(canReadInterviews);
+  const [receivedFeedback, setReceivedFeedback] = useState<
+    ReceivedFeedbackItem[]
+  >([]);
+  const [feedbackLoading, setFeedbackLoading] = useState(canReadFeedbackOwn);
+  const [showDomainSelector, setShowDomainSelector] = useState(false);
   const [hoveredDomain, setHoveredDomain] = useState<string | null>(null);
-  const [filterDomain, setFilterDomain] = useState<String>("All");
-  const [activeTab, setActiveTab] = useState<"history" | "resume" | "readiness">("history");
-  const [selectedInterview, setSelectedInterview] = useState<any>(null);
+  const [filterDomain, setFilterDomain] = useState<string>("All");
+  const [selectedTab, setSelectedTab] = useState<
+    "history" | "resume" | "readiness" | null
+  >(null);
+  const [selectedInterview, setSelectedInterview] =
+    useState<SelectedInterviewDetail | null>(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [selectedCompany, setSelectedCompany] = useState<string>("General");
 
-  useEffect(() => {
-    if (!authLoading && !isLoggedIn) {
-      router.push("/login");
-    }
-  }, [isLoggedIn, authLoading, router]);
+  const defaultTab: "history" | "resume" | "readiness" = canReadInterviews
+    ? "history"
+    : canReadReports
+      ? "readiness"
+      : canWriteReadiness
+        ? "resume"
+        : "history";
+
+  const activeTab: "history" | "resume" | "readiness" =
+    selectedTab &&
+    ((selectedTab === "history" && canReadInterviews) ||
+      (selectedTab === "resume" && canWriteReadiness) ||
+      (selectedTab === "readiness" && canReadReports))
+      ? selectedTab
+      : defaultTab;
 
   useEffect(() => {
-    if (isLoggedIn) fetchInterviews();
-  }, [isLoggedIn]);
-  const fetchInterviews = async () => {
-    try {
-      setDataLoading(true);
-      const { data } = await axiosInstance.get("/api/interviews");
-      setIntervies(data.interviews || []);
-    } catch (error) {
-      console.error("Failed to fetch interviews:", error);
-    } finally {
-      setDataLoading(false);
+    let active = true;
+    if (canReadInterviews) {
+      axiosInstance
+        .get<{ interviews?: Interview[] }>("/api/interviews")
+        .then(({ data }) => {
+          if (active) setInterviews(data.interviews || []);
+        })
+        .catch((error) => {
+          console.error("Failed to fetch interviews:", error);
+        })
+        .finally(() => {
+          if (active) setDataLoading(false);
+        });
     }
-  };
+
+    if (canReadFeedbackOwn) {
+      axiosInstance
+        .get<{ feedback?: ReceivedFeedbackItem[] }>(
+          "/api/mentor/feedback/received"
+        )
+        .then(({ data }) => {
+          if (active) setReceivedFeedback(data.feedback || []);
+        })
+        .catch((error) => {
+          console.error("Failed to fetch received mentor feedback:", error);
+        })
+        .finally(() => {
+          if (active) setFeedbackLoading(false);
+        });
+    }
+
+    return () => {
+      active = false;
+    };
+  }, [canReadInterviews, canReadFeedbackOwn]);
+
   const handleSelectDomain = (domain: string, companyOverride?: string) => {
     const company = companyOverride || selectedCompany;
     router.push(
-      `/interview?domain=${encodeURIComponent(domain)}&company=${encodeURIComponent(company)}`,
+      `/interview?domain=${encodeURIComponent(domain)}&company=${encodeURIComponent(company)}`
     );
   };
-  if (authLoading) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 rounded-full border-4 border-primary border-t-transparent animate-spin" />
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        </div>
-      </div>
-    );
-  }
-  if (!isLoggedIn) return null;
 
   const avgScore = interviews.length
     ? Math.round(
-        interviews.reduce((s, i) => s + i.score, 0) / interviews.length,
+        interviews.reduce((s, i) => s + i.score, 0) / interviews.length
       )
     : null;
   const totalMinutes = interviews.reduce((s, i) => s + i.duration, 0);
@@ -520,123 +596,221 @@ const page = () => {
               Your Dashboard
             </h1>
           </div>
-          <Button
-            size="lg"
-            onClick={() => setShowDomainSelector(true)}
-            className="bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white rounded-full px-6 font-semibold shadow-md hover:shadow-lg transition-all self-start sm:self-auto"
-          >
-            ⚡ New Interview
-          </Button>
-        </section>
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[
-            {
-              label: "Total Sessions",
-              value: interviews.length.toString(),
-              sub: `${interviews.length} session${interviews.length !== 1 ? "s" : ""}`,
-              icon: "📋",
-            },
-            {
-              label: "Average Score",
-              value: avgScore !== null ? `${avgScore}%` : "—",
-              sub:
-                avgScore !== null
-                  ? avgScore >= 80
-                    ? "Excellent 🔥"
-                    : avgScore >= 60
-                      ? "Good 👍"
-                      : "Keep going 💪"
-                  : "No data yet",
-              icon: "📊",
-              accent: true,
-            },
-            {
-              label: "Best Score",
-              value: bestScore !== null ? `${bestScore}%` : "—",
-              sub: bestScore !== null ? "Personal best" : "No data yet",
-              icon: "🏆",
-            },
-            {
-              label: "Practice Time",
-              value:
-                totalMinutes >= 60
-                  ? `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`
-                  : `${totalMinutes}m`,
-              sub: "Total invested",
-              icon: "⏱",
-            },
-          ].map((stat, i) => (
-            <Card
-              key={i}
-              className={`p-5 border ${
-                (stat as any).accent
-                  ? "border-primary/30 bg-primary/[0.03]"
-                  : "border-border/50"
-              } hover:border-primary/40 transition-colors`}
+          <PermissionGate permission={PERMISSIONS.INTERVIEWS_WRITE}>
+            <Button
+              size="lg"
+              onClick={() => setShowDomainSelector(true)}
+              className="bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white rounded-full px-6 font-semibold shadow-md hover:shadow-lg transition-all self-start sm:self-auto"
             >
-              <div className="flex items-start justify-between mb-3">
-                <p className="text-xs text-muted-foreground font-medium">
-                  {stat.label}
-                </p>
-                <span className="text-lg">{stat.icon}</span>
-              </div>
-              <p
-                className={`text-2xl font-black mb-0.5 ${
-                  (stat as any).accent
-                    ? "bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent"
-                    : "text-foreground"
-                }`}
-              >
-                {stat.value}
-              </p>
-              <p className="text-xs text-muted-foreground">{stat.sub}</p>
-            </Card>
-          ))}
+              ⚡ New Interview
+            </Button>
+          </PermissionGate>
         </section>
-        {recentScores.length >= 2 && (
-          <Card className="p-5 border border-border/50">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-semibold text-foreground mb-0.5">
-                  Score Trend
+
+        <PermissionGate permission={PERMISSIONS.INTERVIEWS_READ}>
+          <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              {
+                label: "Total Sessions",
+                value: interviews.length.toString(),
+                sub: `${interviews.length} session${interviews.length !== 1 ? "s" : ""}`,
+                icon: "📋",
+                accent: false,
+              },
+              {
+                label: "Average Score",
+                value: avgScore !== null ? `${avgScore}%` : "—",
+                sub:
+                  avgScore !== null
+                    ? avgScore >= 80
+                      ? "Excellent 🔥"
+                      : avgScore >= 60
+                        ? "Good 👍"
+                        : "Keep going 💪"
+                    : "No data yet",
+                icon: "📊",
+                accent: true,
+              },
+              {
+                label: "Best Score",
+                value: bestScore !== null ? `${bestScore}%` : "—",
+                sub: bestScore !== null ? "Personal best" : "No data yet",
+                icon: "🏆",
+                accent: false,
+              },
+              {
+                label: "Practice Time",
+                value:
+                  totalMinutes >= 60
+                    ? `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`
+                    : `${totalMinutes}m`,
+                sub: "Total invested",
+                icon: "⏱",
+                accent: false,
+              },
+            ].map((stat, i) => (
+              <Card
+                key={i}
+                className={`p-5 border ${
+                  stat.accent
+                    ? "border-primary/30 bg-primary/[0.03]"
+                    : "border-border/50"
+                } hover:border-primary/40 transition-colors`}
+              >
+                <div className="flex items-start justify-between mb-3">
+                  <p className="text-xs text-muted-foreground font-medium">
+                    {stat.label}
+                  </p>
+                  <span className="text-lg">{stat.icon}</span>
+                </div>
+                <p
+                  className={`text-2xl font-black mb-0.5 ${
+                    stat.accent
+                      ? "bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent"
+                      : "text-foreground"
+                  }`}
+                >
+                  {stat.value}
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  Last {recentScores.length} sessions
-                </p>
-              </div>
-              <div className="flex items-end gap-3">
-                <MiniSparkline scores={recentScores} />
-                <div className="text-right">
-                  <p className="text-xs text-muted-foreground">Latest</p>
-                  <p className="text-sm font-bold text-primary">
-                    {recentScores[recentScores.length - 1]}%
+                <p className="text-xs text-muted-foreground">{stat.sub}</p>
+              </Card>
+            ))}
+          </section>
+
+          {recentScores.length >= 2 && (
+            <Card className="p-5 border border-border/50">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-foreground mb-0.5">
+                    Score Trend
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Last {recentScores.length} sessions
                   </p>
                 </div>
+                <div className="flex items-end gap-3">
+                  <MiniSparkline scores={recentScores} />
+                  <div className="text-right">
+                    <p className="text-xs text-muted-foreground">Latest</p>
+                    <p className="text-sm font-bold text-primary">
+                      {recentScores[recentScores.length - 1]}%
+                    </p>
+                  </div>
+                </div>
               </div>
+            </Card>
+          )}
+        </PermissionGate>
+
+        {/* Mentor Feedback Received (feedback:read:own) */}
+        <PermissionGate permission={PERMISSIONS.FEEDBACK_READ_OWN}>
+          <Card className="p-5 border border-border/50 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-foreground">
+                  🎓 Mentor Feedback Received
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Coaching notes and action items from your mentors
+                </p>
+              </div>
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20">
+                {receivedFeedback.length}
+              </span>
             </div>
+
+            {feedbackLoading ? (
+              <p className="text-xs text-muted-foreground">
+                Loading mentor feedback…
+              </p>
+            ) : receivedFeedback.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No mentor feedback received yet.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {receivedFeedback.map((fb) => {
+                  const mentorName =
+                    typeof fb.mentorId === "object" && fb.mentorId?.name
+                      ? fb.mentorId.name
+                      : "Mentor";
+                  return (
+                    <div
+                      key={fb._id}
+                      className="p-4 rounded-xl bg-muted/30 border border-border/50 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-foreground">
+                          {mentorName}
+                        </span>
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                          ★ {fb.rating}/5
+                        </span>
+                      </div>
+                      <p className="text-xs text-foreground/90 leading-relaxed">
+                        {fb.comment}
+                      </p>
+                      {fb.actionItems && fb.actionItems.length > 0 && (
+                        <div className="pt-1 text-[11px] text-muted-foreground">
+                          <span className="font-semibold text-primary">
+                            Action items:
+                          </span>{" "}
+                          {fb.actionItems.join(" · ")}
+                        </div>
+                      )}
+                      <p className="text-[11px] text-muted-foreground">
+                        {new Date(fb.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </Card>
-        )}
+        </PermissionGate>
+
         <section>
           <div className="flex items-center gap-1 mb-6 border-b border-border/50 overflow-x-auto">
-            {(["history", "resume", "readiness"] as const).map((tab) => (
+            <PermissionGate permission={PERMISSIONS.INTERVIEWS_READ}>
               <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
+                onClick={() => setSelectedTab("history")}
                 className={`px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-all whitespace-nowrap ${
-                  activeTab === tab
+                  activeTab === "history"
                     ? "border-primary text-primary"
                     : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {tab === "history"
-                  ? "📋 Interview History"
-                  : tab === "resume"
-                    ? "📄 Resume Analysis"
-                    : "🎯 Placement Readiness"}
+                📋 Interview History
               </button>
-            ))}
+            </PermissionGate>
+            <PermissionGate permission={PERMISSIONS.READINESS_WRITE}>
+              <button
+                onClick={() => setSelectedTab("resume")}
+                className={`px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-all whitespace-nowrap ${
+                  activeTab === "resume"
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                📄 Resume Analysis
+              </button>
+            </PermissionGate>
+            <PermissionGate permission={PERMISSIONS.REPORTS_READ}>
+              <button
+                onClick={() => setSelectedTab("readiness")}
+                className={`px-4 py-2.5 text-sm font-semibold border-b-2 -mb-px transition-all whitespace-nowrap ${
+                  activeTab === "readiness"
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                🎯 Placement Readiness
+              </button>
+            </PermissionGate>
           </div>
+
           {activeTab === "history" && (
+            <PermissionGate permission={PERMISSIONS.INTERVIEWS_READ}>
             <div>
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
                 <p className="text-sm text-muted-foreground">
@@ -662,7 +836,7 @@ const page = () => {
               </div>
 
               {dataLoading ? (
-                <div>
+                <div className="space-y-3">
                   {[1, 2, 3].map((i) => (
                     <Card key={i} className="p-5 border border-border/50">
                       <div className="animate-pulse flex gap-4">
@@ -687,32 +861,36 @@ const page = () => {
                     personalised domain suggestions.
                   </p>
                   <div className="flex flex-col sm:flex-row gap-2 justify-center">
-                    <Button
-                      onClick={() => setShowDomainSelector(true)}
-                      className="bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white rounded-full px-5 text-sm"
-                    >
-                      ⚡ Start Interview
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => setActiveTab("resume")}
-                      className="rounded-full px-5 text-sm"
-                    >
-                      📄 Analyse Resume
-                    </Button>
+                    <PermissionGate permission={PERMISSIONS.INTERVIEWS_WRITE}>
+                      <Button
+                        onClick={() => setShowDomainSelector(true)}
+                        className="bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white rounded-full px-5 text-sm"
+                      >
+                        ⚡ Start Interview
+                      </Button>
+                    </PermissionGate>
+                    <PermissionGate permission={PERMISSIONS.READINESS_WRITE}>
+                      <Button
+                        variant="outline"
+                        onClick={() => setSelectedTab("resume")}
+                        className="rounded-full px-5 text-sm"
+                      >
+                        📄 Analyse Resume
+                      </Button>
+                    </PermissionGate>
                   </div>
                 </Card>
               ) : filtered.length === 0 ? (
                 <Card className="p-8 text-center border border-border/50">
                   <p className="text-muted-foreground text-sm">
-                    No sessions for "{filterDomain}"
+                    No sessions for &quot;{filterDomain}&quot;
                   </p>
                 </Card>
               ) : (
-                <div>
+                <div className="space-y-3">
                   {[...filtered].reverse().map((interview) => {
                     const meta = INTERVIEW_DOMAINS.find(
-                      (d) => d.label === interview.topic,
+                      (d) => d.label === interview.topic
                     );
                     return (
                       <Card
@@ -739,7 +917,7 @@ const page = () => {
                                     day: "numeric",
                                     month: "short",
                                     year: "numeric",
-                                  },
+                                  }
                                 )}
                               </span>
                               <span>⏱ {interview.duration} min</span>
@@ -766,14 +944,14 @@ const page = () => {
                               onClick={async () => {
                                 try {
                                   setReportLoading(true);
-                                  const { data } = await axiosInstance.get(
-                                    `/api/interviews/${interview.id}`,
-                                  );
+                                  const { data } = await axiosInstance.get<{
+                                    interview: SelectedInterviewDetail;
+                                  }>(`/api/interviews/${interview.id}`);
                                   setSelectedInterview(data.interview);
                                 } catch (err) {
                                   console.error(
                                     "Failed to load interview details:",
-                                    err,
+                                    err
                                   );
                                 } finally {
                                   setReportLoading(false);
@@ -783,15 +961,19 @@ const page = () => {
                             >
                               {reportLoading ? "Loading..." : "Details"}
                             </Button>
-                            <Button
-                              size="sm"
-                              className="rounded-full text-xs bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white"
-                              onClick={() =>
-                                handleSelectDomain(interview.topic)
-                              }
+                            <PermissionGate
+                              permission={PERMISSIONS.INTERVIEWS_WRITE}
                             >
-                              Retake
-                            </Button>
+                              <Button
+                                size="sm"
+                                className="rounded-full text-xs bg-gradient-to-r from-primary to-accent hover:opacity-90 text-white"
+                                onClick={() =>
+                                  handleSelectDomain(interview.topic)
+                                }
+                              >
+                                Retake
+                              </Button>
+                            </PermissionGate>
                           </div>
                         </div>
                       </Card>
@@ -800,13 +982,22 @@ const page = () => {
                 </div>
               )}
             </div>
+            </PermissionGate>
           )}
-          {activeTab === "resume" && (
-            <ResumePanel onDomainSelect={handleSelectDomain} />
+
+          {activeTab === "resume" && canWriteReadiness && (
+            <PermissionGate permission={PERMISSIONS.READINESS_WRITE}>
+              <ResumePanel onDomainSelect={handleSelectDomain} />
+            </PermissionGate>
           )}
-          {activeTab === "readiness" && <ReadinessPanel />}
+          {activeTab === "readiness" && (
+            <PermissionGate permission={PERMISSIONS.REPORTS_READ}>
+              <ReadinessPanel />
+            </PermissionGate>
+          )}
         </section>
       </div>
+
       {selectedInterview && (
         <div
           className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
@@ -871,7 +1062,7 @@ const page = () => {
                   <p className="text-sm font-semibold text-foreground">
                     Question-by-Question Progression
                   </p>
-                  {selectedInterview.turns.map((turn: any) => (
+                  {selectedInterview.turns.map((turn) => (
                     <div
                       key={turn.turnNumber}
                       className="p-3 rounded-lg bg-muted/40 border border-border/50 space-y-1.5"
@@ -903,8 +1094,9 @@ const page = () => {
               )}
 
             {selectedInterview.finalReport &&
-              (selectedInterview.finalReport.strengths?.length > 0 ||
-                selectedInterview.finalReport.improvements?.length > 0) && (
+              ((selectedInterview.finalReport.strengths?.length ?? 0) > 0 ||
+                (selectedInterview.finalReport.improvements?.length ?? 0) >
+                  0) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-border/40 text-xs">
                   <div>
                     <p className="font-semibold text-foreground mb-1">
@@ -912,9 +1104,9 @@ const page = () => {
                     </p>
                     <ul className="list-disc list-inside text-muted-foreground space-y-0.5">
                       {selectedInterview.finalReport.strengths?.map(
-                        (s: string, idx: number) => (
+                        (s, idx) => (
                           <li key={idx}>{s}</li>
-                        ),
+                        )
                       )}
                     </ul>
                   </div>
@@ -924,9 +1116,9 @@ const page = () => {
                     </p>
                     <ul className="list-disc list-inside text-muted-foreground space-y-0.5">
                       {selectedInterview.finalReport.improvements?.map(
-                        (imp: string, idx: number) => (
+                        (imp, idx) => (
                           <li key={idx}>{imp}</li>
-                        ),
+                        )
                       )}
                     </ul>
                   </div>
@@ -935,7 +1127,8 @@ const page = () => {
           </Card>
         </div>
       )}
-      {ShowDomainSelector && (
+
+      {showDomainSelector && (
         <div
           className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4"
           onClick={(e) => {
@@ -1036,7 +1229,7 @@ const page = () => {
       )}
     </div>
   );
-};
+}
 
 function ScoreBadge({ score }: { score: number }) {
   const color =
@@ -1053,17 +1246,18 @@ function ScoreBadge({ score }: { score: number }) {
     </span>
   );
 }
+
 function MiniSparkline({ scores }: { scores: number[] }) {
   if (scores.length < 2) return null;
   const max = Math.max(...scores, 100);
   const min = Math.min(...scores, 0);
   const range = max - min || 1;
-  const w = 80,
-    h = 28;
+  const w = 80;
+  const h = 28;
   const pts = scores
     .map(
       (s, i) =>
-        `${(i / (scores.length - 1)) * w},${h - ((s - min) / range) * h}`,
+        `${(i / (scores.length - 1)) * w},${h - ((s - min) / range) * h}`
     )
     .join(" ");
   return (
@@ -1092,4 +1286,13 @@ function MiniSparkline({ scores }: { scores: number[] }) {
     </svg>
   );
 }
-export default page;
+
+export default function DashboardPage() {
+  return (
+    <ProtectedRoute
+      anyOfPermissions={[PERMISSIONS.INTERVIEWS_READ, PERMISSIONS.REPORTS_READ]}
+    >
+      <DashboardContent />
+    </ProtectedRoute>
+  );
+}

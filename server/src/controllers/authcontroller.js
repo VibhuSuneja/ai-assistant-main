@@ -5,6 +5,12 @@ const Session = require("../models/Session");
 const SecurityToken = require("../models/SecurityToken");
 const LoginHistory = require("../models/LoginHistory");
 const SecurityAlert = require("../models/SecurityAlert");
+const { getPlatformSettings } = require("../models/SystemSetting");
+const {
+  resolveRoleDefinition,
+  resolveUserAuthorization,
+} = require("../services/rbacService");
+const { logActivity } = require("../services/activityService");
 const {
   isLegacyBcryptHash,
   hashPassword,
@@ -195,6 +201,47 @@ const register = async (req, res) => {
     const body = req.body && typeof req.body === "object" ? req.body : {};
     const { name, email, password } = body;
 
+    const settings = await getPlatformSettings();
+    if (settings && settings.registrationEnabled === false) {
+      return res.status(403).json({
+        code: "REGISTRATION_DISABLED",
+        message: "New user registration is currently disabled.",
+      });
+    }
+
+    const hasElevatedRole =
+      body.role !== undefined &&
+      (typeof body.role !== "string" ||
+        body.role.trim().toLowerCase() !== "student");
+    const hasPermissionsField = body.permissions !== undefined;
+
+    if (hasElevatedRole || hasPermissionsField) {
+      const telemetry = buildClientTelemetry(req);
+      await logActivity({
+        actorId: null,
+        actorEmail:
+          typeof email === "string" ? email.trim().toLowerCase() : null,
+        actorRole: "anonymous",
+        action: "PRIVILEGE_ESCALATION_ATTEMPT",
+        resourceType: "user",
+        resourceId: null,
+        status: "denied",
+        details: {
+          endpoint: "/api/auth/register",
+          attemptedRole:
+            body.role !== undefined ? String(body.role) : undefined,
+          attemptedPermissions: hasPermissionsField,
+        },
+        ipDisplay: telemetry.ipDisplay,
+      });
+
+      return res.status(403).json({
+        code: "ROLE_ASSIGNMENT_FORBIDDEN",
+        message:
+          "Role or permission assignment is not permitted during registration.",
+      });
+    }
+
     if (
       !isNonEmptyString(name) ||
       !isNonEmptyString(email) ||
@@ -238,34 +285,78 @@ const register = async (req, res) => {
       });
     }
 
+    let assignedRole =
+      settings &&
+      typeof settings.defaultUserRole === "string" &&
+      settings.defaultUserRole.trim()
+        ? settings.defaultUserRole.trim().toLowerCase()
+        : "student";
+    if (assignedRole === "admin") {
+      assignedRole = "student";
+    }
+    const roleDef = await resolveRoleDefinition(assignedRole);
+    if (!roleDef || !roleDef.isActive) {
+      assignedRole = "student";
+    } else {
+      assignedRole = roleDef.name;
+    }
+
+    const requireEmailVerification = settings
+      ? settings.requireEmailVerification !== false
+      : true;
+    const now = new Date();
+
     const user = await User.create({
       name: trimmedName,
       email: normalizedEmail,
       password,
-      isEmailVerified: false,
+      role: assignedRole,
+      isActive: true,
+      isEmailVerified: !requireEmailVerification,
+      emailVerifiedAt: requireEmailVerification ? null : now,
     });
 
-    const { rawToken } = await issueSecurityToken(
-      user._id,
-      "email_verification",
-      getEmailVerificationTtlMs()
-    );
+    if (requireEmailVerification) {
+      const { rawToken } = await issueSecurityToken(
+        user._id,
+        "email_verification",
+        getEmailVerificationTtlMs()
+      );
 
-    await sendVerificationEmail({
-      to: user.email,
-      name: user.name,
-      token: rawToken,
+      await sendVerificationEmail({
+        to: user.email,
+        name: user.name,
+        token: rawToken,
+      });
+    }
+
+    const telemetry = buildClientTelemetry(req);
+    await logActivity({
+      actorId: user._id,
+      actorEmail: user.email,
+      actorRole: user.role,
+      action: "USER_REGISTERED",
+      resourceType: "user",
+      resourceId: user._id.toString(),
+      status: "success",
+      details: {
+        role: user.role,
+        requiresVerification: requireEmailVerification,
+      },
+      ipDisplay: telemetry.ipDisplay,
     });
 
     return res.status(201).json({
-      message:
-        "Registration successful. Please verify your email address before signing in.",
-      requiresVerification: true,
+      message: requireEmailVerification
+        ? "Registration successful. Please verify your email address before signing in."
+        : "Registration successful. You can now sign in.",
+      requiresVerification: requireEmailVerification,
       user: {
         id: user._id,
         name: user.name,
         email: user.email,
-        isEmailVerified: false,
+        role: user.role,
+        isEmailVerified: user.isEmailVerified,
       },
     });
   } catch (err) {
@@ -614,7 +705,56 @@ const login = async (req, res) => {
       });
     }
 
-    if (!user.isEmailVerified) {
+    if (user.isActive === false) {
+      if (user.isModified()) {
+        await user.save();
+      }
+
+      await LoginHistory.create({
+        userId: user._id,
+        emailHash,
+        status: "failed",
+        failureReason: "account_disabled",
+        sessionId: null,
+        deviceFingerprint: telemetry.deviceInfo.deviceFingerprint,
+        deviceInfo: {
+          browser: telemetry.deviceInfo.browser,
+          os: telemetry.deviceInfo.os,
+          deviceType: telemetry.deviceInfo.deviceType,
+          deviceLabel: telemetry.deviceInfo.deviceLabel,
+        },
+        ipEncrypted: telemetry.ipEncrypted,
+        ipDisplay: telemetry.ipDisplay,
+        ipHash: telemetry.ipHash,
+        isSuspicious: true,
+        createdAt: now,
+      });
+
+      await logActivity({
+        actorId: user._id,
+        actorEmail: user.email,
+        actorRole: user.role || "student",
+        action: "LOGIN_BLOCKED_DISABLED",
+        resourceType: "user",
+        resourceId: user._id.toString(),
+        status: "denied",
+        details: { reason: "account_disabled" },
+        ipDisplay: telemetry.ipDisplay,
+      });
+
+      return res.status(403).json({
+        code: "ACCOUNT_DISABLED",
+        message:
+          "Your account has been disabled. Please contact an administrator.",
+      });
+    }
+
+    const settings = await getPlatformSettings();
+    const requireEmailVerification = settings
+      ? settings.requireEmailVerification !== false
+      : true;
+
+    if (requireEmailVerification && !user.isEmailVerified) {
       if (user.isModified()) {
         await user.save();
       }
@@ -803,6 +943,8 @@ const login = async (req, res) => {
       });
     }
 
+    const authz = await resolveUserAuthorization(user);
+
     const token = jwt.sign(
       {
         userId: user._id.toString(),
@@ -815,13 +957,32 @@ const login = async (req, res) => {
 
     setAuthCookie(res, req, token, sessionTtlMs);
 
+    await logActivity({
+      actorId: user._id,
+      actorEmail: user.email,
+      actorRole: authz.role,
+      action: "USER_LOGIN",
+      resourceType: "session",
+      resourceId: session._id.toString(),
+      status: "success",
+      details: {
+        deviceLabel: telemetry.deviceInfo.deviceLabel,
+        replacedPreviousSessions,
+      },
+      ipDisplay: telemetry.ipDisplay,
+    });
+
     return res.status(200).json({
       token,
       user: {
         id: user._id,
         name: user.name,
         email: user.email,
-        isEmailVerified: true,
+        role: authz.role,
+        roleDisplayName: authz.roleDisplayName,
+        permissions: authz.permissions,
+        isEmailVerified: Boolean(user.isEmailVerified),
+        isActive: user.isActive !== false,
       },
       session: {
         id: session._id,
@@ -880,12 +1041,18 @@ const getMe = async (req, res) => {
       });
     }
 
+    const authz = req.authz || (await resolveUserAuthorization(user));
+
     return res.status(200).json({
       user: {
         id: user._id,
         _id: user._id,
         name: user.name,
         email: user.email,
+        role: authz.role,
+        roleDisplayName: authz.roleDisplayName,
+        permissions: authz.permissions,
+        isActive: user.isActive !== false,
         isEmailVerified: user.isEmailVerified,
         emailVerifiedAt: user.emailVerifiedAt,
         passwordChangedAt: user.passwordChangedAt,
